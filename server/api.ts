@@ -1,0 +1,232 @@
+// The local API. JSON in, JSON out. It listens on 127.0.0.1 only and never returns a key.
+import fs from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import path from "node:path";
+import { checkContinuity, storySoFar, syncContinuity } from "../shared/continuity";
+import * as C from "../shared/courseCsv";
+import * as R from "../shared/rules";
+import type { ArcEpisode, Continuity, EdlRow, PromptLogRow, PromptParts, Script, Series, Shot } from "../shared/types";
+import { redact } from "./env";
+import { exportPack } from "./exportPack";
+import * as P from "./pipeline";
+import { higgsfieldCredits } from "./providers/media/higgsfield";
+import { ffmpegAvailable } from "./providers/media/mock";
+import { providerInfos } from "./providers/registry";
+import { toolVersion } from "./run";
+import { SAMPLE_ID, newSeries, seedSample } from "./sample";
+import * as W from "./workspace";
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > 8_000_000) throw new HttpError(413, "That file is too large.");
+    chunks.push(c as Buffer);
+  }
+  if (!chunks.length) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
+  } catch {
+    throw new HttpError(400, "The request was not valid JSON.");
+  }
+}
+
+function seriesView(id: string) {
+  const series = W.loadSeries(id);
+  const season = W.loadSeason(id);
+  const continuity = syncContinuity(W.loadContinuity(id), season.episodes);
+  return { series, season, continuity, checks: [...R.checkSeries(series, season.episodes), checkContinuity(series, season.episodes, continuity)] };
+}
+function episodeView(id: string, n: number) {
+  const series = W.loadSeries(id);
+  const season = W.loadSeason(id);
+  return { episode: W.loadEpisode(id, n), checks: P.episodeChecks(id, n), story_so_far: storySoFar(series, season.episodes, W.loadContinuity(id), n) };
+}
+
+const TYPES: Record<string, string> = { ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".csv": "text/csv; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".json": "application/json; charset=utf-8", ".srt": "text/plain; charset=utf-8" };
+
+/** Serve a file from inside a series folder, with range support so clips can be scrubbed. */
+function sendFile(req: IncomingMessage, res: ServerResponse, id: string, rel: string) {
+  const file = W.inside(id, rel);
+  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw new HttpError(404, "That file is not there.");
+  const size = fs.statSync(file).size;
+  const type = TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream";
+  // SVG placeholders are shown in <img>, where scripts never run; the CSP covers a direct visit too.
+  const head: Record<string, string | number> = { "content-type": type, "cache-control": "no-store", "accept-ranges": "bytes", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'", "x-content-type-options": "nosniff" };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ""));
+  if (m && size > 0) {
+    const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+    const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (start > end || start >= size) throw new HttpError(416, "That range is not valid.");
+    res.writeHead(206, { ...head, "content-range": `bytes ${start}-${end}/${size}`, "content-length": end - start + 1 });
+    fs.createReadStream(file, { start, end }).pipe(res);
+  } else {
+    res.writeHead(200, { ...head, "content-length": size });
+    fs.createReadStream(file).pipe(res);
+  }
+}
+
+function csvOut(id: string, kind: string, n: number): { name: string; text: string } {
+  const series = W.loadSeries(id);
+  const season = W.loadSeason(id);
+  if (kind === "bible") return { name: "series-bible.csv", text: C.bibleToCsv(series.logline, series.characters, season.episodes) };
+  if (kind === "format") return { name: "format-sheet.csv", text: C.formatToCsv(series.format) };
+  const ep = W.loadEpisode(id, n);
+  if (kind === "beats") return { name: "beat-sheet.csv", text: C.beatsToCsv(ep.beats) };
+  if (kind === "shots") return { name: "shot-list.csv", text: C.shotsToCsv(ep.shots, false) }; // the course's nine columns exactly
+  if (kind === "log") return { name: "prompt-log.csv", text: C.logToCsv(ep.log, false) };
+  if (kind === "edl") return { name: "edit-decision-list.csv", text: C.edlToCsv(ep.edl) };
+  if (kind === "script") return { name: `script-ep${n}.txt`, text: ep.script ? C.scriptToText(ep.script) : "" };
+  throw new HttpError(404, "There is no file of that kind.");
+}
+
+function csvIn(id: string, kind: string, n: number, text: string) {
+  if (!text.trim()) throw new HttpError(400, "That file is empty.");
+  const series = W.loadSeries(id);
+  if (kind === "bible") {
+    const b = C.bibleFromCsv(text, series.characters);
+    if (!b.logline && !b.characters.length && !b.arc.length) throw new HttpError(400, "This does not look like a series bible CSV (part, id, name_or_title, a, b, c, d, e).");
+    const old = W.loadSeason(id).episodes;
+    W.saveSeries({ ...series, logline: { ...series.logline, text: b.logline || series.logline.text }, characters: b.characters.length ? b.characters : series.characters, format: { ...series.format, episode_count: b.arc.length || series.format.episode_count } });
+    if (b.arc.length) W.saveSeason(id, { episodes: b.arc.map((e) => ({ ...e, payoff: old.find((o) => o.n === e.n)?.payoff ?? "", status: old.find((o) => o.n === e.n)?.status ?? "planned" })) });
+    return;
+  }
+  if (kind === "format") return W.saveSeries({ ...series, format: C.formatFromCsv(text, series.format) });
+  if (kind === "beats") return W.saveBeats(id, n, need(C.beatsFromCsv(text), "beat sheet"));
+  if (kind === "shots") return void P.saveShotsChecked(id, n, need(C.shotsFromCsv(text), "shot list"));
+  if (kind === "log") return W.saveLog(id, n, need(C.logFromCsv(text), "prompt log"));
+  if (kind === "edl") return W.saveEdl(id, n, need(C.edlFromCsv(text), "edit decision list"));
+  if (kind === "script") {
+    const s = C.scriptFromText(text);
+    if (!s.lines.length) throw new HttpError(400, "No script lines found. Each line looks like: 0:03  VO (Mei Lin)  Ah Ma left me forty-one recipes.");
+    return W.saveScript(id, n, s);
+  }
+  throw new HttpError(404, "There is no file of that kind.");
+}
+function need<T>(rows: T[], what: string): T[] {
+  if (!rows.length) throw new HttpError(400, `No rows found. Check that this is a ${what} CSV with the course's header row.`);
+  return rows;
+}
+
+export async function handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
+  const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  const method = req.method ?? "GET";
+  const json = (data: unknown, status = 200) => {
+    res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+    res.end(JSON.stringify(data));
+  };
+  try {
+    if (parts[0] === "files" && parts[1] && method === "GET") {
+      sendFile(req, res, parts[1], parts.slice(2).join("/"));
+      return true;
+    }
+    if (parts[0] !== "api") return false;
+    const [, a, id, b, c, d, e] = parts;
+
+    if (a === "state" && method === "GET") {
+      const [providers, ffmpeg, claude, codex, higgsfield] = await Promise.all([providerInfos(), ffmpegAvailable(), toolVersion("claude"), toolVersion("codex"), toolVersion(process.env.LAHLAH_HIGGSFIELD_BIN || "higgsfield")]);
+      return json({ series: W.listSeries(), providers, settings: W.getSettings(), tools: { ffmpeg, claude, codex, higgsfield }, home: W.home(), sample: SAMPLE_ID }), true;
+    }
+    if (a === "settings" && method === "PUT") return json(W.saveSettings(await body(req))), true;
+    if (a === "sample" && id === "reset" && method === "POST") return seedSample(true), json({ id: SAMPLE_ID }), true;
+    if (a === "higgsfield" && id === "credits" && method === "GET") return json({ credits: await higgsfieldCredits() }), true;
+
+    if (a === "series" && !id && method === "POST") {
+      const q = await body(req);
+      const title = String(q.title ?? "").trim();
+      if (!title) throw new HttpError(400, "Give the series a title.");
+      const s = newSeries(title, clamp(q.episodes, 5, 100, 6), clamp(q.length, 45, 180, 60));
+      return json({ id: s.id }), true;
+    }
+    if (a !== "series" || !id) throw new HttpError(404, "Not found.");
+    if (!W.seriesExists(id)) throw new HttpError(404, `There is no series called ${id}.`);
+
+    if (!b) {
+      if (method === "GET") return json(seriesView(id)), true;
+      if (method === "PUT") {
+        const s = (await body(req)).series as Series;
+        if (!s || s.id !== id) throw new HttpError(400, "The series in the request does not match the address.");
+        W.saveSeries({ ...s, schema: "lahlah-drama/1" });
+        return json(seriesView(id)), true;
+      }
+    }
+    if (b === "season" && method === "PUT") {
+      const eps = ((await body(req)).episodes as ArcEpisode[]) ?? [];
+      W.saveSeason(id, { episodes: eps.map((x, i) => ({ ...x, n: i + 1, stakes: Math.round(Number(x.stakes)) || 0 })) });
+      return json(seriesView(id)), true;
+    }
+    if (b === "continuity" && method === "PUT") {
+      W.saveContinuity(id, (await body(req)).continuity as Continuity);
+      return json(seriesView(id)), true;
+    }
+    if (b === "arc" && c === "generate" && method === "POST") {
+      const q = await body(req);
+      const r = await P.generateArc(id, Number(q.count), q.keep !== false);
+      return json({ ...seriesView(id), by: r.by }), true;
+    }
+    if (b === "csv" && c) {
+      const n = Number(url.searchParams.get("episode") ?? 1);
+      if (method === "GET") {
+        const f = csvOut(id, c, n);
+        res.writeHead(200, { "content-type": f.name.endsWith(".csv") ? "text/csv; charset=utf-8" : "text/plain; charset=utf-8", "content-disposition": `attachment; filename="${f.name}"`, "cache-control": "no-store" });
+        res.end(f.text);
+        return true;
+      }
+      if (method === "POST") {
+        csvIn(id, c, n, String((await body(req)).text ?? ""));
+        return json({ ok: true }), true;
+      }
+    }
+    if (b === "episodes" && c) {
+      const n = Number(c);
+      W.episodeDir(id, n); // validates the number
+      const q = method === "GET" ? {} : await body(req);
+      if (!d && method === "GET") return json(episodeView(id, n)), true;
+      if (method === "PUT") {
+        if (d === "beats") W.saveBeats(id, n, q.beats as never);
+        else if (d === "script") W.saveScript(id, n, q.script as Script);
+        else if (d === "shots") return json({ ...P.saveShotsChecked(id, n, q.shots as Shot[]), ...episodeView(id, n) }), true;
+        else if (d === "edl") W.saveEdl(id, n, q.edl as EdlRow[]);
+        else if (d === "log") W.saveLog(id, n, q.log as PromptLogRow[]);
+        else throw new HttpError(404, "Not found.");
+        return json(episodeView(id, n)), true;
+      }
+      if (method === "POST") {
+        let extra: Record<string, unknown> = {};
+        if (d === "beats" && e === "generate") extra = { by: (await P.generateBeats(id, n)).by };
+        else if (d === "script" && e === "generate") extra = { by: (await P.generateScript(id, n)).by };
+        else if (d === "shots" && e === "generate") extra = { by: (await P.generateShots(id, n)).by };
+        else if (d === "prompts" && e === "build") extra = { kept: P.buildPrompts(id, n).kept };
+        else if (d === "prompts" && e === "refine") P.refinePrompt(id, n, Number(q.shot), String(q.part) as keyof PromptParts, String(q.value ?? ""));
+        else if (d === "estimate") {
+          const { planned: _planned, ...est } = await P.estimate(id, n, scope(q.scope), only(q.only));
+          return json(est), true;
+        } else if (d === "generate") extra = await P.generate(id, n, scope(q.scope), String(q.token ?? ""), only(q.only));
+        else if (d === "judge") P.judge(id, n, String(q.shot), String(q.version), String(q.result ?? ""), q.accepted === true);
+        else if (d === "edl" && e === "build") P.buildEdl(id, n);
+        else if (d === "export") {
+          const r = await exportPack(id, n);
+          extra = { files: r.files, notes: r.notes, dir: r.dir };
+        } else throw new HttpError(404, "Not found.");
+        return json({ ...episodeView(id, n), ...extra }), true;
+      }
+    }
+    throw new HttpError(404, "Not found.");
+  } catch (err) {
+    const status = err instanceof HttpError ? err.status : 400;
+    if (!res.headersSent) json({ error: redact(err instanceof Error ? err.message : String(err)) }, status);
+    else res.end();
+    return true;
+  }
+}
+
+const clamp = (v: unknown, lo: number, hi: number, dflt: number) => (Number.isFinite(Number(v)) && v !== "" && v !== null && v !== undefined ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : dflt);
+const scope = (v: unknown): P.Scope => (v === "refs" || v === "voices" ? v : "shots");
+const only = (v: unknown): string[] | undefined => (Array.isArray(v) && v.length ? v.map(String) : undefined);

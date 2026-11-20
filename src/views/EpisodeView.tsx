@@ -1,0 +1,384 @@
+// One episode, six steps: beats -> script -> shots -> prompts -> generate and log -> edit list and export.
+import { useEffect, useState } from "react";
+import { changedParts, renderPrompt } from "../../shared/prompt";
+import { spokenWords, wordLimit } from "../../shared/rules";
+import type { BatchEstimate, Beat, EdlRow, PromptLogRow, PromptParts, ScriptLine, Series, Shot, ShotPrompt } from "../../shared/types";
+import { PROMPT_PART_LABELS, epDir } from "../../shared/types";
+import { api, type EpisodeView as EpView } from "../api";
+import { Checks, FilePick, Grid, Media, Status, useAction, type Col } from "../ui";
+
+const STEPS = ["Beats", "Script", "Shots", "Prompts", "Generate and log", "Edit list and export"] as const;
+const BEAT_COLS: Col<Beat>[] = [
+  { key: "beat", label: "Beat", width: "7.5rem", type: "select", options: ["hook", "setup", "turn", "escalation", "cliffhanger"] },
+  { key: "start_sec", label: "Start (s)", width: "5.5rem", type: "number" },
+  { key: "end_sec", label: "End (s)", width: "5.5rem", type: "number" },
+  { key: "what_happens", label: "What we see" },
+  { key: "purpose", label: "Why it is there", width: "26%" },
+];
+const LINE_COLS: Col<ScriptLine>[] = [
+  { key: "time_sec", label: "At (s)", width: "5rem", type: "number" },
+  { key: "kind", label: "Kind", width: "8rem", type: "select", options: ["VO", "DIALOGUE", "SFX", "END CARD"] },
+  { key: "speaker", label: "Speaker", width: "16%" },
+  { key: "text", label: "Line (12 words or fewer)" },
+];
+const EDL_COLS: Col<EdlRow>[] = [
+  { key: "shot", label: "Shot", width: "13rem", readOnly: true },
+  { key: "in_sec", label: "In", width: "4.5rem" },
+  { key: "out_sec", label: "Out", width: "4.5rem" },
+  { key: "reason_for_the_cut", label: "Why the cut is there (or the setting)" },
+  { key: "continuity_fix", label: "Continuity fix", width: "28%" },
+];
+
+export function EpisodeView({ series, n, onSeriesChanged }: { series: Series; n: number; onSeriesChanged: () => void }) {
+  const id = series.id;
+  const [v, setV] = useState<EpView | null>(null);
+  const [step, setStep] = useState(0);
+  const [beats, setBeats] = useState<Beat[]>([]);
+  const [lines, setLines] = useState<ScriptLine[]>([]);
+  const [shots, setShots] = useState<Shot[]>([]);
+  const [edl, setEdl] = useState<EdlRow[]>([]);
+  const [dirty, setDirty] = useState("");
+  const [est, setEst] = useState<{ e: BatchEstimate; scope: string; only?: string[] } | null>(null);
+  const a = useAction();
+
+  const take = (x: EpView) => {
+    setV(x);
+    setBeats(x.episode.beats);
+    setLines(x.episode.script?.lines ?? []);
+    setShots(x.episode.shots);
+    setEdl(x.episode.edl);
+    setDirty("");
+  };
+  useEffect(() => {
+    setV(null);
+    setStep(0);
+    a.run("Opening the episode", async () => take(await api.episode(id, n)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, n]);
+  if (!v) return <div className="view"><Status a={a} /></div>;
+
+  const ep = v.episode;
+  const L = series.format.episode_length_sec;
+  const check = (name: string) => v.checks.filter((c) => c.name === name);
+  const act = (label: string, fn: () => Promise<EpView>, done?: (x: EpView) => string) => a.run(label, async () => { const x = await fn(); take(x); onSeriesChanged(); return done?.(x); });
+  const title = `${series.title.toUpperCase()} · EPISODE ${n} · ${(ep.arc?.title ?? "").toUpperCase()}`;
+  const words = spokenWords({ title, lines });
+  const done = [ep.beats.length > 0, !!ep.script, ep.shots.length > 0, ep.prompts.length > 0, ep.log.some((r) => r.accepted.toLowerCase() === "yes"), ep.exported.length > 0];
+  const writerLabel = series.providers.writing === "mock" ? "mock writer" : series.providers.writing;
+
+  const ask = (scope: string, only?: string[]) => a.run("Checking the cost", async () => setEst({ e: await api.estimate(id, n, scope, only), scope, only }));
+  const confirm = () => {
+    const cur = est!;
+    setEst(null);
+    act("Generating", () => api.post(id, n, "generate", { scope: cur.scope, only: cur.only, token: cur.e.token }), (x) => {
+      const bad = (x.results ?? []).filter((r) => !r.ok);
+      return bad.length ? `${(x.results ?? []).length - bad.length} made, ${bad.length} failed: ${bad[0].error}` : `${(x.results ?? []).length} made. Judge each one against the script.`;
+    });
+  };
+
+  return (
+    <div className="view">
+      <header className="view-head">
+        <div>
+          <h2>
+            Episode {n}
+            {ep.arc?.title ? `: ${ep.arc.title}` : ""}
+          </h2>
+          {ep.arc ? (
+            <p className="muted">
+              <b>Hook</b> {ep.arc.hook} · <b>Turn</b> {ep.arc.turn} · <b>Cliffhanger</b> {ep.arc.cliffhanger} · <b>Stakes</b> {ep.arc.stakes} · <b>Open question</b> {ep.arc.open_question}
+            </p>
+          ) : (
+            <p className="muted">This episode has no arc row yet. Plan it in the Season tab first.</p>
+          )}
+        </div>
+      </header>
+      <nav className="steps" aria-label="Episode steps">
+        {STEPS.map((s, i) => (
+          <button key={s} className={`${i === step ? "on" : ""}${done[i] ? " done" : ""}`} onClick={() => setStep(i)} aria-current={i === step ? "step" : undefined}>
+            <span className="n">{i + 1}</span>
+            {s}
+          </button>
+        ))}
+      </nav>
+      <Status a={a} />
+      <details className="sofar">
+        <summary>Story so far, as sent to the writer for this episode</summary>
+        <pre>{v.story_so_far}</pre>
+      </details>
+
+      {step === 0 && (
+        <section className="card">
+          <div className="card-head">
+            <p className="muted">Five timed beats. The hook is on screen by second {series.format.hook_deadline_sec}; the turn lands in the first half; the last beat leaves the question open.</p>
+            <div className="actions">
+              <FilePick label="Import CSV" accept=".csv" onText={(t) => a.run("Importing", async () => (await api.importCsv(id, "beats", t, n), take(await api.episode(id, n)), "Beat sheet imported."))} />
+              <a className="ghost small button" href={api.csvUrl(id, "beats", n)}>Export CSV</a>
+              <button className="ghost" disabled={!!a.busy || !ep.arc} onClick={() => act("Writing the beat sheet", () => api.post(id, n, "beats/generate"), (x) => `Beat sheet drafted by ${x.by}.`)}>
+                Draft with the {writerLabel}
+              </button>
+              <button className="primary" disabled={dirty !== "beats"} onClick={() => act("Saving", () => api.put(id, n, "beats", beats), () => "Saved to beat-sheet.csv.")}>
+                Save
+              </button>
+            </div>
+          </div>
+          <Checks results={check("Beat sheet")} />
+          <Grid cols={BEAT_COLS} rows={beats} blank={() => ({ beat: "setup", start_sec: beats[beats.length - 1]?.end_sec ?? 0, end_sec: L, what_happens: "", purpose: "" })} onChange={(r) => (setBeats(r), setDirty("beats"))} />
+        </section>
+      )}
+
+      {step === 1 && (
+        <section className="card">
+          <div className="card-head">
+            <p className="muted">
+              <b className={words > wordLimit(L) ? "over" : ""}>{words}</b> of {wordLimit(L)} spoken words for {L} seconds. Say less than the picture: cut every line that describes what we can already see.
+            </p>
+            <div className="actions">
+              <FilePick label="Import script.txt" accept=".txt" onText={(t) => a.run("Importing", async () => (await api.importCsv(id, "script", t, n), take(await api.episode(id, n)), "Script imported."))} />
+              <a className="ghost small button" href={api.csvUrl(id, "script", n)}>Export script.txt</a>
+              <button className="ghost" disabled={!!a.busy || !ep.beats.length} onClick={() => act("Writing the script", () => api.post(id, n, "script/generate"), (x) => `Script drafted by ${x.by}.`)}>
+                Draft with the {writerLabel}
+              </button>
+              <button className="primary" disabled={dirty !== "script"} onClick={() => act("Saving", () => api.put(id, n, "script", { title, lines }), () => "Saved to script.txt.")}>
+                Save
+              </button>
+            </div>
+          </div>
+          <Checks results={check("Script")} />
+          <Grid cols={LINE_COLS} rows={lines} blank={() => ({ time_sec: (lines[lines.length - 1]?.time_sec ?? 0) + 4, kind: "DIALOGUE" as const, speaker: "", text: "" })} onChange={(r) => (setLines(r), setDirty("script"))} />
+        </section>
+      )}
+
+      {step === 2 && (
+        <section className="card">
+          <div className="card-head">
+            <p className="muted">One character and one action per shot, 10 seconds at most. Pick coverage for each: <b>generate</b> (the video model makes it), <b>imply</b> (sound or a reaction tells it), <b>editor</b> (typed text, phone screens, the end card). Readable text is moved to the editor for you.</p>
+            <div className="actions">
+              <FilePick label="Import CSV" accept=".csv" onText={(t) => a.run("Importing", async () => (await api.importCsv(id, "shots", t, n), take(await api.episode(id, n)), "Shot list imported."))} />
+              <a className="ghost small button" href={api.csvUrl(id, "shots", n)}>Export CSV</a>
+              <button className="ghost" disabled={!!a.busy || !ep.beats.length} onClick={() => act("Writing the shot list", () => api.post(id, n, "shots/generate"), (x) => `Shot list drafted by ${x.by}.`)}>
+                Draft with the {writerLabel}
+              </button>
+              <button className="primary" disabled={dirty !== "shots"} onClick={() => act("Saving", () => api.put(id, n, "shots", shots), (x) => (x.forced_to_editor?.length ? `Saved. Shot ${x.forced_to_editor.join(", ")} shows readable text, so coverage is now editor.` : "Saved to shot-list.csv."))}>
+                Save
+              </button>
+            </div>
+          </div>
+          <Checks results={check("Shot list")} />
+          <Grid<Shot>
+            numbered
+            cols={[
+              { key: "start_sec", label: "Start", width: "4.4rem", type: "number" },
+              { key: "end_sec", label: "End", width: "4.4rem", type: "number" },
+              { key: "framing", label: "Framing", width: "5.5rem", type: "select", options: ["ECU", "CU", "MCU", "MS", "WS", "insert"] },
+              { key: "subject", label: "Subject" },
+              { key: "action", label: "ONE action" },
+              { key: "location", label: "Location", width: "11%" },
+              { key: "sound", label: "Sound", width: "12%" },
+              { key: "coverage", label: "Coverage", width: "6.5rem", type: "select", options: ["generate", "imply", "editor"] },
+              { key: "character", label: "Character", width: "7rem", type: "select", options: ["", ...series.characters.map((c) => c.id)] },
+            ]}
+            rows={shots}
+            blank={() => ({ shot: shots.length + 1, start_sec: shots[shots.length - 1]?.end_sec ?? 0, end_sec: (shots[shots.length - 1]?.end_sec ?? 0) + 6, framing: "MCU", subject: "", action: "", location: series.locations[0]?.name ?? "", sound: "", coverage: "generate", character: "" })}
+            onChange={(r) => (setShots(r), setDirty("shots"))}
+          />
+        </section>
+      )}
+
+      {step === 3 && (
+        <section className="card">
+          <div className="card-head">
+            <p className="muted">One five-part prompt per generate shot. The character's identity words and the reference images are added by the app, the same way every time. After version 1, change ONE part per version.</p>
+            <div className="actions">
+              <button className="primary" disabled={!!a.busy || !ep.shots.length} onClick={() => act("Building prompts", () => api.post(id, n, "prompts/build"), (x) => (x.kept?.length ? `Prompts built. Shot ${x.kept.join(", ")} already has versions, so its prompt was kept.` : "Prompts built from the shot list."))}>
+                {ep.prompts.length ? "Rebuild from the shot list" : "Build prompts"}
+              </button>
+            </div>
+          </div>
+          {!ep.prompts.length && <p className="empty">No prompts yet. Build them from the shot list.</p>}
+          {ep.prompts.map((p) => (
+            <PromptCard key={p.shot} p={p} series={series} versions={ep.log.filter((r) => r.shot === String(p.shot)).length} busy={!!a.busy} onRefine={(part, value) => act("Saving the change", () => api.post(id, n, "prompts/refine", { shot: p.shot, part, value }), () => `Shot ${p.shot}: one change saved. Generate the next version in step 5.`)} />
+          ))}
+        </section>
+      )}
+
+      {step === 4 && (
+        <section className="card">
+          <div className="card-head">
+            <p className="muted">
+              Images first, then video, then voices. You see the cost and confirm before anything is generated. Video provider: <b>{series.providers.video}</b>. Then judge every result against the script, in the Prompt Log.
+            </p>
+            <div className="actions">
+              <button className="ghost" disabled={!!a.busy} onClick={() => ask("refs")}>Character sheets and backplates</button>
+              <button className="primary" disabled={!!a.busy || !ep.prompts.length} onClick={() => ask("shots")}>Generate shots</button>
+              <button className="ghost" disabled={!!a.busy || !ep.script} onClick={() => ask("voices")}>Voice lines</button>
+              <a className="ghost small button" href={api.csvUrl(id, "log", n)}>Export prompt-log.csv</a>
+            </div>
+          </div>
+          <Checks results={check("Prompt log")} />
+          <LogList id={id} n={n} rows={ep.log} prompts={ep.prompts} busy={!!a.busy} onJudge={(r, result, accepted) => act("Saving your verdict", () => api.post(id, n, "judge", { shot: r.shot, version: r.version, result, accepted }))} onAgain={(shot) => ask("shots", [shot])} />
+        </section>
+      )}
+
+      {step === 5 && (
+        <section className="card">
+          <div className="card-head">
+            <p className="muted">Every cut needs a reason, and at least one continuity fix must be logged. The export pack opens in LahLah Video (lahlah-edit.json) or CapCut, and always carries the AI disclosure note.</p>
+            <div className="actions">
+              <button className="ghost" disabled={!!a.busy || !ep.shots.length} onClick={() => act("Building the edit list", () => api.post(id, n, "edl/build"), () => "Edit decision list built from the shot list. Your reasons and fixes were kept.")}>
+                {ep.edl.length ? "Refresh from the shot list" : "Build the edit list"}
+              </button>
+              <a className="ghost small button" href={api.csvUrl(id, "edl", n)}>Export CSV</a>
+              <button className="ghost" disabled={dirty !== "edl"} onClick={() => act("Saving", () => api.put(id, n, "edl", edl), () => "Saved to edit-decision-list.csv.")}>
+                Save
+              </button>
+              <button className="primary" disabled={!!a.busy || !ep.shots.length || dirty === "edl"} onClick={() => act("Building the export pack", () => api.post(id, n, "export"), (x) => `Export pack ready: ${x.files?.length} files in ${x.dir}${x.notes?.length ? `. Note: ${x.notes.join(" ")}` : ""}`)}>
+                Build export pack
+              </button>
+            </div>
+          </div>
+          <Checks results={check("Edit decision list")} />
+          <Grid cols={EDL_COLS} rows={edl} onChange={(r) => (setEdl(r), setDirty("edl"))} />
+          {ep.exported.length > 0 && (
+            <div className="pack">
+              <h4>Export pack</h4>
+              {ep.exported.includes("rough-cut.mp4") && <Media src={`${api.file(id, `episodes/${epDir(n)}/export/rough-cut.mp4`)}?t=${ep.exported.length}`} label="Rough cut" />}
+              <ul>
+                {ep.exported.map((f) => (
+                  <li key={f}>{f === "AI-DISCLOSURE.txt" ? <b>{f}: read it before you publish</b> : f}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
+
+      {est && <CostDialog est={est.e} onCancel={() => setEst(null)} onConfirm={confirm} />}
+    </div>
+  );
+}
+
+function PromptCard({ p, series, versions, busy, onRefine }: { p: ShotPrompt; series: Series; versions: number; busy: boolean; onRefine: (part: keyof PromptParts, value: string) => void }) {
+  const [part, setPart] = useState<keyof PromptParts>("action");
+  const [value, setValue] = useState(p.parts.action);
+  useEffect(() => setValue(p.parts[part]), [part, p]);
+  const who = series.characters.find((c) => c.id === p.character);
+  const draft = { ...p.parts, [part]: value };
+  const diff = changedParts(p.generated_parts ?? p.parts, draft);
+  return (
+    <div className="prompt">
+      <div className="prompt-head">
+        <b>Shot {p.shot}</b>
+        <span className="muted">{p.duration_sec} s · {who ? who.name : "no bible character"} · {versions} version{versions === 1 ? "" : "s"} made</span>
+        <span className="refs">{p.references.map((r) => <img key={r} src={api.file(series.id, r)} alt={`Reference image ${r}`} title={r} />)}</span>
+      </div>
+      <dl>
+        {PROMPT_PART_LABELS.map(([k, label]) => (
+          <div key={k}>
+            <dt>{label}</dt>
+            <dd>{p.parts[k]}</dd>
+          </div>
+        ))}
+      </dl>
+      {p.pending_change && <p className="callout small">Change waiting for the next version: <b>{p.pending_change}</b></p>}
+      {versions > 0 && (
+        <div className="refine">
+          <label>
+            Change ONE part
+            <select value={part} onChange={(e) => setPart(e.target.value as keyof PromptParts)}>
+              {PROMPT_PART_LABELS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+          </label>
+          <textarea aria-label={`New text for shot ${p.shot}`} rows={2} value={value} onChange={(e) => setValue(e.target.value)} />
+          <button className="ghost" disabled={busy || diff.length !== 1} onClick={() => onRefine(part, value)} title={diff.length > 1 ? `You would change ${diff.join(" and ")}` : ""}>
+            Save this one change
+          </button>
+        </div>
+      )}
+      <details>
+        <summary>The prompt as sent</summary>
+        <p className="mono">{renderPrompt(p.parts)}</p>
+      </details>
+    </div>
+  );
+}
+
+function LogList({ id, n, rows, prompts, busy, onJudge, onAgain }: { id: string; n: number; rows: PromptLogRow[]; prompts: ShotPrompt[]; busy: boolean; onJudge: (r: PromptLogRow, result: string, accepted: boolean) => void; onAgain: (shot: string) => void }) {
+  // Keep every version of a shot together, in the order the shots first appear in the log.
+  const all = rows.filter((r) => r.shot.toUpperCase() !== "DISCLOSURE");
+  const first = (shot: string) => all.findIndex((r) => r.shot === shot);
+  const work = [...all].sort((x, y) => first(x.shot) - first(y.shot) || Number(x.version) - Number(y.version));
+  const disc = rows.find((r) => r.shot.toUpperCase() === "DISCLOSURE");
+  if (!work.length) return <p className="empty">Nothing generated yet. Start with the character sheets and backplates, then the shots.</p>;
+  return (
+    <div className="log">
+      {work.map((r) => (
+        <LogRow key={`${r.shot}-${r.version}`} id={id} n={n} r={r} busy={busy} onJudge={onJudge} canAgain={!!prompts.find((p) => String(p.shot) === r.shot)?.pending_change && r === [...work].filter((x) => x.shot === r.shot).pop()} onAgain={onAgain} />
+      ))}
+      {disc && (
+        <p className="callout">
+          <b>Disclosure row.</b> {disc.prompt}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function LogRow({ id, n, r, busy, onJudge, canAgain, onAgain }: { id: string; n: number; r: PromptLogRow; busy: boolean; onJudge: (r: PromptLogRow, result: string, accepted: boolean) => void; canAgain: boolean; onAgain: (shot: string) => void }) {
+  const [result, setResult] = useState(r.result_vs_script);
+  useEffect(() => setResult(r.result_vs_script), [r.result_vs_script]);
+  const ok = r.accepted.toLowerCase() === "yes";
+  const src = r.asset ? api.file(id, r.asset.startsWith("../../") ? r.asset.slice(6) : `episodes/${epDir(n)}/${r.asset}`) : "";
+  return (
+    <div className={`logrow${ok ? " accepted" : r.accepted ? " rejected" : ""}`}>
+      <div className="thumb">{src && <Media src={src} label={`${r.shot} version ${r.version}`} />}</div>
+      <div className="body">
+        <div className="line">
+          <b>{/^\d+$/.test(r.shot) ? `Shot ${r.shot}` : r.shot}</b>
+          <span className="muted">v{r.version} · {r.tool}</span>
+          {r.change_made && <span className="pill">Change: {r.change_made}</span>}
+          <span className={`pill ${ok ? "ok" : r.accepted ? "bad" : ""}`}>{ok ? "ACCEPTED" : r.accepted ? "REJECTED" : "NOT JUDGED"}</span>
+        </div>
+        <details>
+          <summary>Prompt</summary>
+          <p className="mono">{r.prompt}</p>
+        </details>
+        <div className="judge">
+          <input aria-label={`Result against the script, ${r.shot} version ${r.version}`} placeholder="Result against the script: what matches, what does not" value={result} onChange={(e) => setResult(e.target.value)} />
+          <button className="ghost small" disabled={busy || !result.trim()} onClick={() => onJudge(r, result, true)}>Accept</button>
+          <button className="ghost small" disabled={busy || !result.trim()} onClick={() => onJudge(r, result, false)}>Reject</button>
+          {canAgain && <button className="primary small" disabled={busy} onClick={() => onAgain(r.shot)}>Generate next version</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CostDialog({ est, onCancel, onConfirm }: { est: BatchEstimate; onCancel: () => void; onConfirm: () => void }) {
+  return (
+    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="cost-title">
+      <div className="dialog">
+        <h3 id="cost-title">{est.paid ? "This batch spends credits" : "This batch is free"}</h3>
+        <p className="big">
+          {est.jobs.length} job{est.jobs.length === 1 ? "" : "s"} · {est.paid ? (est.unknown_cost ? "cost unknown" : `about ${est.total_credits} credits`) : "0 credits (mock provider)"}
+        </p>
+        <p className="muted">Cap per run: {est.cap_jobs} jobs{est.paid ? `, ${est.cap_credits} credits` : ""}. Change it in Settings.</p>
+        <ul className="jobs">
+          {est.jobs.map((j) => (
+            <li key={`${j.kind}-${j.target}`}>
+              <span>{j.note}</span>
+              <span className="muted">{j.provider}{j.credits !== null && est.paid ? ` · ${j.credits} credits` : ""}</span>
+            </li>
+          ))}
+        </ul>
+        {!est.allowed && <p className="err" role="alert">{est.blocked_reason}</p>}
+        <div className="actions end">
+          <button className="ghost" onClick={onCancel}>Cancel</button>
+          <button className="primary" disabled={!est.allowed} onClick={onConfirm} autoFocus>
+            {est.paid ? `Spend about ${est.total_credits} credits` : "Generate"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

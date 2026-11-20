@@ -1,0 +1,37 @@
+{
+  "name": "lahlah-drama",
+  "productName": "Lahlah Drama",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Lahlah Drama: plan, write and generate a long vertical micro drama series, episode by episode, with the same characters and places throughout. Companion tool for the course Create Micro Drama with AI.",
+  "author": "Dr Alfred Ang, Tertiary Infotech Academy",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "tsx server/main.ts",
+    "dev": "tsx watch server/main.ts",
+    "build": "tsc --noEmit && vite build",
+    "serve": "tsx server/main.ts --prod",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "demo": "tsx server/cli.ts demo"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.11.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
+}

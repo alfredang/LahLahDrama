@@ -1,0 +1,117 @@
+// Providers per step, the paid-generation switch and the per-run caps. No key is ever shown or stored here.
+import { useEffect, useState } from "react";
+import type { ProviderInfo, Series, Settings, StepProviders } from "../../shared/types";
+import { api, type AppState, type SeriesView } from "../api";
+import { Status, useAction } from "../ui";
+
+const STEPS: [keyof StepProviders, ProviderInfo["kind"], string, string][] = [
+  ["writing", "writing", "Writing", "Season arc, beat sheet, script and shot list"],
+  ["image", "image", "Images", "Character sheets and backplates"],
+  ["video", "video", "Video", "Every shot with coverage = generate"],
+  ["voice", "voice", "Voice", "Voice-over and dialogue lines"],
+];
+const STATUS_LABEL = { verified: "tested here", unverified: "built, not yet run on a live job", stub: "not built yet" } as const;
+
+export function SettingsView({ state, view, onSaved, onState }: { state: AppState; view: SeriesView; onSaved: (v: SeriesView) => void; onState: () => void }) {
+  const [p, setP] = useState<StepProviders>(view.series.providers);
+  const [s, setS] = useState<Settings>(state.settings);
+  const a = useAction();
+  useEffect(() => setP(view.series.providers), [view.series.providers]);
+  useEffect(() => setS(state.settings), [state.settings]);
+  const series: Series = view.series;
+  const paidChosen = STEPS.some(([k, kind]) => state.providers.find((x) => x.kind === kind && x.id === p[k])?.paid);
+
+  return (
+    <div className="view">
+      <header className="view-head">
+        <div>
+          <h2>Providers and safeguards</h2>
+          <p className="muted">Pick one provider per step for “{series.title}”. The mock providers run the whole pipeline with no key and no credits.</p>
+        </div>
+        <div className="actions">
+          <button
+            className="primary"
+            disabled={!!a.busy}
+            onClick={() =>
+              a.run("Saving", async () => {
+                await api.saveSettings(s);
+                onSaved(await api.saveSeries({ ...series, providers: p }));
+                onState();
+                return "Saved.";
+              })
+            }
+          >
+            Save settings
+          </button>
+        </div>
+      </header>
+      <Status a={a} />
+
+      <section className="card">
+        <h3>Who does each step</h3>
+        <div className="providers">
+          {STEPS.map(([k, kind, label, what]) => {
+            const list = state.providers.filter((x) => x.kind === kind);
+            const cur = list.find((x) => x.id === p[k]);
+            return (
+              <div className="provider" key={k}>
+                <label>
+                  <span className="label">{label}</span>
+                  <span className="hint">{what}</span>
+                  <select value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value })}>
+                    {list.map((x) => (
+                      <option key={x.id} value={x.id} disabled={!x.available}>
+                        {x.label}
+                        {x.available ? "" : " (not available on this computer)"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {cur && (
+                  <p className="hint">
+                    <span className={`pill ${cur.status === "verified" ? "ok" : cur.status === "stub" ? "bad" : ""}`}>{STATUS_LABEL[cur.status]}</span> {cur.paid ? "Costs credits or usage. " : "Free. "}
+                    {cur.note}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="card">
+        <h3>Spending safeguards</h3>
+        <label className="check">
+          <input type="checkbox" checked={s.allow_paid} onChange={(e) => setS({ ...s, allow_paid: e.target.checked })} />
+          <span>
+            <b>Allow paid generation.</b> Off by default. While it is off, a paid image, video or voice provider is not contacted at all. When it is on, you still see the cost and confirm every batch.
+          </span>
+        </label>
+        {paidChosen && !s.allow_paid && <p className="callout small">You picked a paid media provider, but paid generation is off. Generation will stop at the cost check until you switch it on.</p>}
+        <div className="form two tight" style={{ maxWidth: "34rem" }}>
+          <label className="field">
+            <span className="label">Most jobs in one run</span>
+            <input type="number" min={1} max={100} value={s.max_jobs_per_run} onChange={(e) => setS({ ...s, max_jobs_per_run: Number(e.target.value) })} />
+          </label>
+          <label className="field">
+            <span className="label">Most credits in one run</span>
+            <input type="number" min={0} value={s.max_credits_per_run} onChange={(e) => setS({ ...s, max_credits_per_run: Number(e.target.value) })} />
+          </label>
+        </div>
+        <p className="muted">Writing with Claude Code, Codex or an API key uses your own plan or key. Each writing step is one request.</p>
+      </section>
+
+      <section className="card">
+        <h3>What this computer has</h3>
+        <ul className="tools">
+          <li><b>Claude Code</b> {state.tools.claude ?? "not found"}</li>
+          <li><b>Codex CLI</b> {state.tools.codex ?? "not found"}</li>
+          <li><b>Higgsfield CLI</b> {state.tools.higgsfield ?? "not found"}</li>
+          <li><b>ffmpeg</b> {state.tools.ffmpeg ? "found: mock clips and rough cuts are real MP4 files" : "not found: mock clips are still images and there is no rough-cut.mp4"}</li>
+          <li><b>API keys</b> read from your environment or from the .env file beside package.json. Lahlah Drama never writes a key into a series folder, a log or this page.</li>
+          <li><b>Series folder</b> <code>{state.home}</code></li>
+        </ul>
+      </section>
+    </div>
+  );
+}

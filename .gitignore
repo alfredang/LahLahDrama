@@ -1,0 +1,27 @@
+# dependencies and builds
+node_modules/
+dist/
+
+# keys: never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# your series live here (large media files). The sample is re-created on first run.
+workspace/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+.playwright-mcp/
+
+# Distribution archives (rebuildable: never pushed to GitHub)
+*.zip
+
+# Source material a project was derived from
+**/reference/

@@ -1,0 +1,181 @@
+# Lahlah Drama
+
+**Plan 100 episodes. Keep one face. Ship them one at a time.**
+
+Lahlah Drama is a small app that runs on your own computer and takes a vertical micro drama from a one-sentence premise to a rough cut pack, episode after episode, without the lead changing her shirt in episode 37.
+
+It is the companion tool for the two-day course **Create Micro Drama with AI** (TGS-2026066846, Tertiary Infotech Academy). It uses the course's words and the course's rules: the four-part logline, want / obstacle / flaw, hook / turn / cliffhanger, stakes that never fall, coverage = generate / imply / editor, the five-part prompt, and the Prompt Log.
+
+![Prompt Log for Episode 1 of The Kueh Heiress: version 1 of shot 1 rejected, one change, version 2 accepted](docs/screenshot.png)
+
+It opens with a sample series, **The Kueh Heiress** for Ondeh Days (a fictional kueh shop in Joo Chiat): the six-episode arc and the Episode 1 beat sheet, script and shot list from the course.
+
+## Run it
+
+You need [Node.js 20 or newer](https://nodejs.org). Nothing else is required. Tested on macOS; the Windows path is written but not yet tested.
+
+```bash
+git clone https://github.com/alfredang/LahLahDrama.git
+cd LahLahDrama
+npm install
+npm start
+```
+
+Open <http://localhost:4747>. The series live in `workspace/` beside `package.json` (set `LAHLAH_DRAMA_HOME` to keep them elsewhere).
+
+| Command | What it does |
+|---|---|
+| `npm start` | Runs the app on `http://localhost:4747` (set `PORT` to change it). |
+| `npm test` | 60 tests: the validation rules, prompts, continuity, CSV formats and the mock pipeline end to end. |
+| `npm run demo` | Runs the whole mock pipeline for Episode 1 of the sample in the terminal. `npm run demo 2` does Episode 2. |
+| `npm run build` then `npm run serve` | Builds the browser app once and serves it without the live-reload layer. |
+| `npm run typecheck` | TypeScript check. |
+
+Optional: [ffmpeg](https://ffmpeg.org) on your PATH. With it, mock clips and `rough-cut.mp4` are real MP4 files. Without it, mock clips are still images and there is no rough cut; everything else works.
+
+## The pipeline
+
+One series, many episodes. Each episode goes through six steps, and every step is checked against the course rules as you type.
+
+| Step | What you get | The rules it checks |
+|---|---|---|
+| **Series bible** | Logline in four parts, characters (want, obstacle, flaw, look, identity words), locations with backplates, format sheet | 35-word logline, three characters, 9:16, 1080x1920, 45 to 180 seconds, 5 to 100 episodes |
+| **Season planner** | One row per episode: title, hook, turn, cliffhanger, stakes 1 to 5, open question | Stakes never fall. No repeated cliffhanger. No fake-out (dream, prank, joke). Every episode ends on a question. The last episode pays off the series question |
+| **1 Beats** | Five timed beats | Hook by second 3, no gaps, turn in the first half |
+| **2 Script** | Timed lines: VO, dialogue, SFX, end card | 90 spoken words per 60 seconds, 12 words a line |
+| **3 Shots** | The shot list with a coverage decision per shot | One character and one action per shot, 10 seconds at most, readable text forced to coverage = editor |
+| **4 Prompts** | A five-part prompt per generate shot: SHOT TYPE / SUBJECT / ACTION / LIGHTING / STYLE, plus AUDIO and AVOID | The character's identity words go in word for word, and the character sheet and backplate are attached, every time |
+| **5 Generate and log** | Character sheets, backplates, clips, voice lines, and the Prompt Log | You see the cost and confirm first. Every result is judged against the script. One change per version. One accepted version per shot. A disclosure row |
+| **6 Edit list and export** | The edit decision list and an export pack | Every cut has a reason, one continuity fix logged, captions in the safe zone, 1080x1920 MP4 |
+
+### Continuity for a long series
+
+Episode 37 must not contradict episode 3. The Season planner keeps a ledger in `continuity.json`:
+
+- **What happened**: one or two lines per episode.
+- **Facts**: "The shophouse is sold in 30 days", with the episode that establishes it and the episode that ends it.
+- **Open questions**: each episode's question, and where it is answered.
+- **Where each character stands**: what they know, what they hold, how they feel about the others, after which episode.
+
+Every writing step for episode N is sent this "story so far" for episodes 1 to N-1 (recent episodes in full, older ones squeezed), together with each character's fixed identity words. Open **Story so far** on any episode to read exactly what the writer receives.
+
+### The export pack
+
+`workspace/<series>/episodes/epNN/export/` holds:
+
+- `clips/shot-01.mp4 ...` the accepted version of every generated shot
+- `audio/voice-*.wav` the voice lines
+- `lahlah-edit.json` the hand-off file LahLah Video opens (**File > Open edit...**, schema `lahlah-edit/1`)
+- `edit-decision-list.csv`, `shot-list.csv`, `beat-sheet.csv`, `script.txt`, `prompt-log.csv` in the course's formats
+- `captions.srt` to import into CapCut
+- `rough-cut.mp4` clips in order, with grey cards where the editor still has work (needs ffmpeg)
+- `README.txt` what to build in the editor, and the caption, sound and export settings
+- `AI-DISCLOSURE.txt` in **every** pack: what was AI-generated, and the labels to switch on per platform
+
+## Your files
+
+Plain JSON, CSV and text. Open them in any editor or spreadsheet.
+
+```
+workspace/
+  settings.json                 paid-generation switch and caps (no keys)
+  the-kueh-heiress/
+    series.json                 the bible
+    season.json                 the arc, one row per episode
+    continuity.json             story so far, facts, open questions, character states
+    series-bible.csv            the bible in the course's CSV layout (rewritten on every save)
+    format-sheet.csv
+    refs/                       character sheets and backplates
+    episodes/ep01/
+      beat-sheet.csv  script.txt  shot-list.csv  prompts.json
+      prompt-log.csv  edit-decision-list.csv
+      assets/                   every generated version: shot-01-v1.mp4, shot-01-v2.mp4, voice-*.wav
+      export/                   the export pack
+```
+
+**Course CSVs go both ways.** Import a learner's `series-bible.csv`, `beat-sheet.csv`, `shot-list.csv` or `script.txt` with the Import buttons; export any of them with the Export buttons. The files this app writes pass the course's own lab checkers (`format_check.py`, `arc_check.py`, `shot_check.py`, `prompt_log_check.py`, `edit_check.py`); that was run on 20 Nov 2026 against Episode 1 of the sample.
+
+## Providers
+
+Pick one provider per step in **Providers and safeguards**. Nothing is required: the mock providers are the default and run the whole pipeline with no key and no credits.
+
+| Step | Provider | How it connects | State on 20 Nov 2026 |
+|---|---|---|---|
+| Writing | **Mock writer** | Rule-passing drafts built from your bible. No AI | **Tested end to end** |
+| Writing | **Claude Code** | `claude -p --output-format json --tools "" --strict-mcp-config --no-session-persistence --system-prompt ...`, brief on stdin | Detected (2.1.329). Flags checked against `claude --help`. **No live call made** |
+| Writing | **OpenAI Codex CLI** | `codex exec --skip-git-repo-check --ephemeral --sandbox read-only -o <file> -`, brief on stdin | Detected (0.169.0). Flags checked against `codex exec --help`. **No live call made** |
+| Writing | **Claude API** | Official `@anthropic-ai/sdk`, model `claude-opus-5-5`, needs `ANTHROPIC_API_KEY` | Written to the current SDK reference. **No live call made** |
+| Writing | **OpenAI API** | `POST /v1/responses`, needs `OPENAI_API_KEY` and `OPENAI_MODEL` | **Unverified**: no model id checked, no live call made |
+| Image, video, voice | **Mock media** | SVG stills, ffmpeg clips with the shot number and safe-zone bands, WAV tones | **Tested end to end** |
+| Video | **Seedance 2.5 on Higgsfield** | Higgsfield CLI: `higgsfield generate create seedance_2_5 --prompt ... --aspect_ratio 9:16 --duration N --resolution 720p --mode omni_reference --image-references <sheet> <backplate> --wait --json` | Model id, params and cost quotes **checked** with read-only commands. **No job run**: see below |
+| Image | **Higgsfield image** | Higgsfield CLI, `gpt_image_2_6` by default | Model id and cost quote checked. **No job run** |
+| Voice | **Higgsfield voice** | Higgsfield CLI, `text2speech_v2`; needs a voice id per character from `higgsfield voices list` | **Unverified**: not run |
+| Video | **Seedance 2.5 direct API** | BytePlus ModelArk, without Higgsfield | **Stub**: not built. It refuses to run |
+
+### What "checked" means for Higgsfield and Seedance 2.5
+
+These were run with Higgsfield CLI 1.2.2, and none of them creates a job or spends a credit:
+
+- `higgsfield model list --video` lists `seedance_2_5` (Seedance 2.5); `--image` lists `gpt_image_2_6`; `--audio` lists `text2speech_v2`.
+- `higgsfield model get seedance_2_5` gives the params used here: `aspect_ratio` (9:16 allowed), `duration` (whole seconds), `resolution` (480p, 720p, 1080p, 4k), `mode` (`t2v` takes no references; `omni_reference` needs at least one), `image_references`.
+- `higgsfield generate cost seedance_2_5 --prompt ... --duration 5 --aspect_ratio 9:16 --resolution 720p --json` answered `{"credits": 35}`. 4 s quoted 28, 10 s quoted 70, 480p at 5 s quoted 15. A duration of 3 is refused: the minimum is 4 seconds, so a 3-second hook is generated at 4 and trimmed in the edit.
+
+**Not verified:** `generate create` itself. No paid job was run while building this, so the shape of its `--wait --json` reply is unknown. The adapter looks for any media link in whatever JSON comes back, and tells you to download the clip by hand if it finds none. Treat the first real batch as a test: generate **one** shot.
+
+Higgsfield needs PNG, JPG or WebP references. The mock character sheets are SVG and are skipped by Higgsfield, so make real sheets with Higgsfield image before you generate video with it.
+
+### Setting up a real provider
+
+- **Claude Code or Codex**: install it and sign in as usual. Lahlah Drama finds it on your PATH and holds no key.
+- **Higgsfield and Seedance 2.5**: install the Higgsfield CLI, run `higgsfield auth login`, then switch on **Allow paid generation** in the app.
+- **API keys**: copy `.env.example` to `.env` and fill in only what you use. `.env` is git-ignored.
+
+This is the same route LahLah Video uses: Higgsfield is reached with the learner's own sign-in, never a key held by the app, and clips move between the tools through the `lahlah-edit/1` hand-off file.
+
+## Safeguards
+
+- **Keys** are read from your environment or from the git-ignored `.env`, and kept in memory. They are never written into a series folder, never sent to the browser, and scrubbed from log lines.
+- **Paid generation is off by default.** While it is off, a paid image, video or voice provider is not contacted at all, not even for a quote.
+- **You see the cost before every batch**, job by job, and confirm it. If the batch changes after you looked, it will not run.
+- **Caps per run**: 12 jobs and 100 credits by default. Change them in the app, or with `LAHLAH_MAX_JOBS_PER_RUN` and `LAHLAH_MAX_CREDITS_PER_RUN`.
+- **A paid batch with no quote does not run.**
+- **AI disclosure** goes into every export pack and every Prompt Log.
+- **Fictional people and brands only**: the reminder sits on the character form. No real person, brand, logo or cloned voice.
+- **Local only**: the server listens on `127.0.0.1` and refuses requests from other sites.
+
+## What does not work yet
+
+- No real generation has been run. Claude Code, Codex, the two APIs and all three Higgsfield adapters are built but untested on a live job.
+- The direct Seedance API is a stub.
+- The mock writer writes scaffolding, not story. Its arc rows are marked `DRAFT:` and are there to be rewritten.
+- There is no in-app video editor. The rough cut is a preview; finish in LahLah Video or CapCut.
+- Voice lines are one file per speaker per episode, not one per line.
+- Windows: the code avoids POSIX-only calls, but it has only been run on macOS.
+
+## Layout
+
+```
+shared/     pure logic used by the server, the browser and the tests
+  types.ts        the data model
+  rules.ts        the course's checker rules, for any series length
+  draft.ts        briefs for the writing agents, and the deterministic drafts
+  prompt.ts       the five-part prompt builder and the one-change rule
+  continuity.ts   story so far, facts, open questions, character states
+  courseCsv.ts    the course's CSV and script formats, both ways
+server/     the local server (Node, no framework)
+  main.ts  api.ts  workspace.ts  pipeline.ts  exportPack.ts  sample.ts  env.ts  run.ts  cli.ts
+  providers/      one interface, one file per provider
+src/        the browser app (React + Vite)
+tests/      vitest
+docs/       screenshots
+```
+
+To add a provider, write one file in `server/providers/` that implements `WritingProvider` or `MediaProvider`, and add it to `registry.ts`.
+
+## Credit and licence
+
+**Inspired by [DramaClaw](https://github.com/dramaclaw/dramaclaw)**, a self-hostable production line for AI drama (Python and FastAPI back end, React canvas front end, Docker). Lahlah Drama borrows its workflow ideas: a series pipeline in separate, resumable stages (ingest, plan, produce, deliver), an asset library that gives characters and places one stable identity across episodes, and providers you can swap.
+
+DramaClaw is published under the **Elastic License 2.0** (`LICENSES/Elastic-2.0.txt` in its repository, read on 20 Nov 2026 at commit `f0d0b66`). That licence allows use and modification with conditions, and its README asks for a "Powered by DramaClaw" mark on products built from its code. **No DramaClaw code, prompt, schema or asset is used here.** Lahlah Drama is original code, written from the course material, and none of DramaClaw's code was run. DramaClaw and its marks belong to their owners; this project is not affiliated with it.
+
+Lahlah Drama is MIT licensed (see `LICENSE`). Built by Dr Alfred Ang and Tertiary Infotech Academy. Higgsfield, Seedance, Claude, Codex, CapCut, TikTok and YouTube are trademarks of their owners.
