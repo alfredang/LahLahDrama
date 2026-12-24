@@ -34,6 +34,7 @@ export function storySoFar(series: Series, arc: ArcEpisode[], c: Continuity, n: 
   const before = arc.filter((e) => e.n < n).sort((a, b) => a.n - b.n);
   const lines: string[] = [];
   lines.push(`SERIES: ${series.title}. LOGLINE: ${series.logline.text}`);
+  if (series.genre) lines.push(`GENRE: ${series.genre}`);
   lines.push(`SERIES QUESTION: ${series.series_question}`);
   if (!before.length) lines.push("STORY SO FAR: this is the first episode.");
   else {

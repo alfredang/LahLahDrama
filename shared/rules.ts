@@ -2,6 +2,7 @@
 // rewritten as pure functions and stretched from six episodes to a long series.
 // Every rule returns PASS or FAIL with a plain reason, so the app can show them beside the table.
 import type { ArcEpisode, Beat, Character, Check, CheckResult, EdlRow, FormatSheet, Logline, PromptLogRow, Script, Series, Shot } from "./types";
+import { findShape, resolutionOf, shapeOf } from "./frame";
 
 const result = (name: string, okWord: string, checks: Check[]): CheckResult => {
   const bad = checks.filter((c) => !c.ok && c.level !== "advice").length;
@@ -14,15 +15,18 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace
 export function checkFormat(f: FormatSheet): CheckResult {
   const cap = (f.caption_style || "").toLowerCase();
   const cad = f.release_cadence || "";
+  const chosen = findShape(f.aspect_ratio);
+  const shape = shapeOf(f.aspect_ratio);
   const values = Object.values(f).map((v) => String(v ?? "").trim());
   return result("Format sheet", "FORMAT", [
-    { rule: "aspect_ratio is 9:16", ok: (f.aspect_ratio || "").replace(/\s/g, "") === "9:16" },
-    { rule: "resolution is 1080x1920", ok: (f.resolution || "").replace(/\s/g, "").toLowerCase() === "1080x1920" },
+    { rule: "aspect_ratio is 9:16, 16:9, 1:1 or 4:5", ok: !!chosen },
+    { rule: `resolution is ${resolutionOf(shape)}`, ok: (f.resolution || "").replace(/\s/g, "").toLowerCase() === resolutionOf(shape) },
     { rule: "episode_length_sec is 45 to 180", ok: f.episode_length_sec >= 45 && f.episode_length_sec <= 180 },
     { rule: "episode_count is 5 to 100", ok: f.episode_count >= 5 && f.episode_count <= 100 },
     { rule: "hook_deadline_sec is 3 or less", ok: f.hook_deadline_sec > 0 && f.hook_deadline_sec <= 3 },
     { rule: "captions are burned in, inside the safe zone", ok: cap.includes("safe zone") && cap.includes("burn") },
     { rule: "release_cadence names a pattern and a time", ok: /\d/.test(cad) && words(cad).length >= 3 },
+    { rule: "the shape is vertical 9:16, as the course, TikTok, Reels and Shorts expect", ok: shape.id === "9:16", level: "advice" },
     { rule: "every row has a value", ok: values.every((v) => v !== "" && v !== "0" && v !== "NaN") },
   ]);
 }
@@ -205,7 +209,8 @@ export function checkShots(shots: Shot[], lengthSec: number, hookDeadline = 3): 
 // ------------------------------------------------------------------ prompt log (Lab 4)
 export const FIVE_PARTS = ["SHOT TYPE", "SUBJECT", "ACTION", "LIGHTING", "STYLE"];
 
-export function checkPromptLog(rows: PromptLogRow[], characters: Character[] = []): CheckResult {
+export function checkPromptLog(rows: PromptLogRow[], characters: Character[] = [], aspect = "9:16"): CheckResult {
+  const shape = shapeOf(aspect);
   const disc = rows.filter((r) => r.shot.trim().toUpperCase() === "DISCLOSURE");
   const work = rows.filter((r) => r.shot.trim().toUpperCase() !== "DISCLOSURE" && r.prompt.trim());
   const video = work.filter((r) => r.tool.toLowerCase().includes("video"));
@@ -225,7 +230,7 @@ export function checkPromptLog(rows: PromptLogRow[], characters: Character[] = [
   return result("Prompt log", "PROMPT LOG", [
     { rule: "a character sheet and at least 3 video shots are logged", ok: [...by.keys()].some((s) => s.toLowerCase().includes("char")) && new Set(video.map((r) => r.shot)).size >= 3 },
     { rule: "every video prompt names shot type, subject, action, lighting and style", ok: video.length > 0 && video.every((r) => FIVE_PARTS.every((p) => r.prompt.toUpperCase().includes(p))) },
-    { rule: "every video prompt asks for vertical 9:16", ok: video.length > 0 && video.every((r) => r.prompt.includes("9:16")) },
+    { rule: `every video prompt asks for ${shape.words}`, ok: video.length > 0 && video.every((r) => r.prompt.includes(shape.id)) },
     { rule: "every later version records the ONE change made", ok: noChange.length === 0, detail: noChange.join(", ") || undefined },
     { rule: "every result is judged against the script", ok: unjudged.length === 0, detail: unjudged.slice(0, 8).join(", ") || undefined },
     { rule: "each shot has exactly one accepted version", ok: badAccept.length === 0, detail: badAccept.length ? `check ${badAccept.slice(0, 8).join(", ")}` : undefined },
@@ -236,7 +241,8 @@ export function checkPromptLog(rows: PromptLogRow[], characters: Character[] = [
 }
 
 // ------------------------------------------------------------------ edit decision list (Lab 5)
-export function checkEdl(rows: EdlRow[], lengthSec: number, hookDeadline = 3): CheckResult {
+export function checkEdl(rows: EdlRow[], lengthSec: number, hookDeadline = 3, aspect = "9:16"): CheckResult {
+  const size = resolutionOf(shapeOf(aspect));
   const meta: Record<string, string> = {};
   for (const r of rows) if (r.shot.startsWith("META:")) meta[r.shot.slice(5).trim()] = r.reason_for_the_cut.trim().toLowerCase();
   const cuts = rows.filter((r) => !r.shot.startsWith("META:") && r.in_sec.trim() !== "");
@@ -256,7 +262,7 @@ export function checkEdl(rows: EdlRow[], lengthSec: number, hookDeadline = 3): C
     { rule: "at least one continuity fix is logged", ok: cuts.some((r) => r.continuity_fix.trim()) },
     { rule: "captions are inside the safe zone", ok: (meta["captions_in_safe_zone"] ?? "").startsWith("y") },
     { rule: "dialogue peaks near -6 dB; music 12 to 18 dB below", ok: peak !== null && peak >= -9 && peak <= -3 && music !== null && music >= 12 && music <= 18 },
-    { rule: "export is 1080x1920 MP4", ok: (meta["export"] ?? "").replace(/ x /g, "x").includes("1080x1920") && (meta["export"] ?? "").includes("mp4") },
+    { rule: `export is ${size} MP4`, ok: (meta["export"] ?? "").replace(/ x /g, "x").includes(size) && (meta["export"] ?? "").includes("mp4") },
   ]);
 }
 

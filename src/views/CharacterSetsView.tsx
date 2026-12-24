@@ -1,8 +1,12 @@
 // Character reference sets: the sheet, the extra views and the backplates that keep one face per person.
+import { SHEET_PANELS } from "../../shared/prompt";
 import type { Series } from "../../shared/types";
 import { api, type SeriesView } from "../api";
 import { useBatch } from "../generate";
 import { Status, useAction } from "../ui";
+
+/** "a mid-30s woman, high bun" -> "A mid-30s woman, high bun." */
+const sentence = (s: string) => (s.trim() ? `${s.trim()[0].toUpperCase()}${s.trim().slice(1).replace(/\.$/, "")}.` : "Describe the look in the series bible first.");
 
 export function CharacterSetsView({ series, n, writerLabel, onSaved }: { series: Series; n: number; writerLabel: string; onSaved: (v: SeriesView) => void }) {
   const id = series.id;
@@ -16,34 +20,30 @@ export function CharacterSetsView({ series, n, writerLabel, onSaved }: { series:
       <div className="view-head">
         <div>
           <h2>Character reference sets</h2>
-          <p className="muted">Draw each character sheet first: the other views use it as their reference. Identity words never change.</p>
+          <p className="muted">One sheet per person: front, back and face on plain grey. Every storyboard frame and video prompt uses it, so the person never changes. The words in the pills go into every prompt.</p>
         </div>
         <div className="actions">
-          <button className="ghost" disabled={busy} onClick={() => batch.ask("refs")}>Draw missing sheets and backplates</button>
-          <button className="primary" disabled={busy || !series.characters.some((c) => c.reference_set?.length)} onClick={() => batch.ask("views")}>Draw missing views</button>
+          <button className="primary" disabled={busy} onClick={() => batch.ask("refs")}>Draw missing sheets and places</button>
         </div>
       </div>
       <Status a={a} />
       <Status a={batch.a} />
       {series.characters.map((c) => (
         <section key={c.id} className="card">
-          <div className="card-head">
+          <div className="sheet">
+            <div className="frame">{c.reference_image ? <img src={api.file(id, c.reference_image)} alt={`${c.name}: ${SHEET_PANELS.join(", ")}`} /> : <span className="no-frame">No sheet yet</span>}</div>
             <div>
-              <h3>{c.name || c.role} <span className="pill">{c.role}</span></h3>
-              <p className="muted">{c.look}</p>
+              <h3>{c.name || c.role}</h3>
+              <p className="look">{sentence(c.look)}</p>
               <p className="chips">{c.identity.map((w) => <span key={w} className="pill">{w}</span>)}</p>
-            </div>
-            <div className="actions">
-              <button className="ghost small" disabled={busy} onClick={() => batch.ask("refs", [`char-${c.id}`])}>{c.reference_image ? "Redraw sheet" : "Draw sheet"}</button>
-              <button className="ghost small" disabled={busy || !c.name} onClick={() => write(c.id, c.name)}>{c.reference_set?.length ? "Rewrite" : "Generate"} set with {writerLabel}</button>
-              <button className="ghost small" disabled={busy || !c.reference_set?.length} onClick={() => batch.ask("views", [`char-${c.id}`])}>Draw all views</button>
+              <div className="actions">
+                <button className={c.reference_image ? "ghost" : "primary"} disabled={busy || !c.look} onClick={() => batch.ask("refs", [`char-${c.id}`])}>{c.reference_image ? "Draw the sheet again" : "Draw the sheet"}</button>
+                <button className="ghost" disabled={busy || !c.name} onClick={() => write(c.id, c.name)}>{c.reference_set?.length ? "Rewrite the extra views" : `Add extra views with ${writerLabel}`}</button>
+                {!!c.reference_set?.length && <button className="ghost" disabled={busy} onClick={() => batch.ask("views", [`char-${c.id}`])}>Draw the extra views</button>}
+              </div>
             </div>
           </div>
-          <div className="refset">
-            <figure>
-              <div className="frame">{c.reference_image ? <img src={api.file(id, c.reference_image)} alt={`${c.name} character sheet`} /> : <span className="no-frame">No sheet yet</span>}</div>
-              <figcaption><b>Character sheet</b></figcaption>
-            </figure>
+          {!!c.reference_set?.length && <div className="refset">
             {c.reference_set?.map((view, i) => (
               <figure key={view.view}>
                 <div className="frame">{view.image ? <img src={api.file(id, view.image)} alt={`${c.name}, ${view.view}`} /> : <span className="no-frame">Not drawn</span>}</div>
@@ -54,7 +54,7 @@ export function CharacterSetsView({ series, n, writerLabel, onSaved }: { series:
                 </figcaption>
               </figure>
             ))}
-          </div>
+          </div>}
         </section>
       ))}
       <section className="card">

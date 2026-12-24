@@ -6,9 +6,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { emptyContinuity } from "../shared/continuity";
 import type { ArcEpisode, Beat, Character, Continuity, Script, Series, Shot } from "../shared/types";
-import { slug } from "../shared/types";
+import { epDir, pad2, slug } from "../shared/types";
 import { svgCard } from "./providers/media/mock";
-import { backplatePrompt, characterSheetPrompt } from "../shared/prompt";
+import { backplatePrompt, characterSheetPrompt, SHEET_ASPECT } from "../shared/prompt";
+import { resolutionOf, shapeOf } from "../shared/frame";
+import { ROOT } from "./env";
+import * as P from "./pipeline";
+import { INTERVIEW_ID, interviewArc, interviewContinuity, interviewEpisode, interviewSeries } from "./sampleInterview";
 import * as W from "./workspace";
 
 export const SAMPLE_ID = "the-kueh-heiress";
@@ -43,6 +47,7 @@ export function sampleSeries(): Series {
     schema: "lahlah-drama/1",
     id: SAMPLE_ID,
     title: "The Kueh Heiress",
+    genre: "Family drama, workplace rivalry",
     client: "Ondeh Days (fictional heritage kueh shop, Joo Chiat, Singapore)",
     brief: BRIEF,
     fictional_note: NOTE,
@@ -145,21 +150,26 @@ export function sampleContinuity(): Continuity {
   };
 }
 
-/** Mock reference stills, so the sample opens with a character sheet and a backplate to look at. */
+/** Pictures shipped with a sample. They sit in public/, so the built app has them in dist/. */
+const bundled = (id: string, name: string) => ["public", "dist"].map((d) => path.join(ROOT, d, "samples", id, `${name}.jpg`)).find((f) => fs.existsSync(f));
+
+/** Reference stills: the bundled picture when the sample has one, else a mock card to look at. */
 function seedRefs(series: Series): Series {
-  const dir = path.join(W.seriesDir(series.id), "refs");
-  fs.mkdirSync(dir, { recursive: true });
-  const characters = series.characters.map((c) => {
-    const file = `refs/char-${c.id}.svg`;
-    fs.writeFileSync(path.join(W.seriesDir(series.id), file), svgCard({ kind: "image", label: `Character sheet: ${c.name}`, prompt: characterSheetPrompt(series, c) }));
-    return { ...c, reference_image: file };
-  });
-  const locations = series.locations.map((l) => {
-    const file = `refs/bg-${l.id}.svg`;
-    fs.writeFileSync(path.join(W.seriesDir(series.id), file), svgCard({ kind: "image", label: `Backplate: ${l.name}`, prompt: backplatePrompt(series, l) }));
-    return { ...l, backplate: file };
-  });
-  return { ...series, characters, locations };
+  const still = (key: string, label: string, prompt: string, aspect: string) => {
+    const real = bundled(series.id, key);
+    const file = `refs/${key}${real ? ".jpg" : ".svg"}`;
+    const to = path.join(W.seriesDir(series.id), file);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    if (real) fs.copyFileSync(real, to);
+    else fs.writeFileSync(to, svgCard({ kind: "image", label, prompt, aspect }));
+    return file;
+  };
+  const shape = series.format.aspect_ratio;
+  return {
+    ...series,
+    characters: series.characters.map((c) => ({ ...c, reference_image: still(`char-${c.id}`, `Character sheet: ${c.name}`, characterSheetPrompt(series, c), SHEET_ASPECT) })),
+    locations: series.locations.map((l) => ({ ...l, backplate: still(`bg-${l.id}`, `Backplate: ${l.name}`, backplatePrompt(series, l), shape) })),
+  };
 }
 
 export function seedSample(force = false): boolean {
@@ -176,8 +186,37 @@ export function seedSample(force = false): boolean {
   return true;
 }
 
+/** The Last Cup: every episode written, boarded and prompted, ready for Muse. */
+export function seedInterview(): boolean {
+  if (W.seriesExists(INTERVIEW_ID)) return false;
+  const series = interviewSeries(sampleSeries());
+  W.saveSeries(series);
+  W.saveSeries(seedRefs(series));
+  W.saveContinuity(INTERVIEW_ID, { ...emptyContinuity(), ...interviewContinuity() });
+  const arc = interviewArc();
+  W.saveSeason(INTERVIEW_ID, { episodes: arc });
+  for (const { n } of arc) {
+    const ep = interviewEpisode(n);
+    W.saveBeats(INTERVIEW_ID, n, ep.beats);
+    W.saveScript(INTERVIEW_ID, n, ep.script);
+    W.saveShots(INTERVIEW_ID, n, ep.shots);
+    const dir = W.episodeDir(INTERVIEW_ID, n);
+    W.saveStoryboard(INTERVIEW_ID, n, ep.storyboard.map((p) => {
+      const name = `board-${pad2(p.shot)}.jpg`;
+      const real = bundled(INTERVIEW_ID, `${epDir(n)}-shot-${pad2(p.shot)}`);
+      if (!real) return p;
+      fs.mkdirSync(path.join(dir, "assets"), { recursive: true });
+      fs.copyFileSync(real, path.join(dir, "assets", name));
+      return { ...p, image: path.relative(W.seriesDir(INTERVIEW_ID), path.join(dir, "assets", name)).split(path.sep).join("/") };
+    }));
+    P.buildPrompts(INTERVIEW_ID, n);
+  }
+  return true;
+}
+
 /** A blank series with the format rules already filled in, ready for your own story. */
-export function newSeries(title: string, episodes: number, lengthSec: number): Series {
+export function newSeries(title: string, episodes: number, lengthSec: number, aspect?: string): Series {
+  const shape = shapeOf(aspect);
   const base = sampleSeries();
   let id = slug(title);
   for (let i = 2; W.seriesExists(id); i++) id = `${slug(title)}-${i}`;
@@ -186,11 +225,12 @@ export function newSeries(title: string, episodes: number, lengthSec: number): S
     id,
     title: title.trim(),
     client: "",
+    genre: "",
     brief: "",
     fictional_note: "Every person, shop and brand in this series is fictional.",
     logline: { text: "", event: "", lead: "", goal: "", loss: "" },
     series_question: "",
-    format: { ...base.format, series_title: title.trim(), episode_count: episodes, episode_length_sec: lengthSec, release_cadence: "daily at 8.00 pm", convention_i_keep: "every episode ends on an open question", convention_i_break: "" },
+    format: { ...base.format, series_title: title.trim(), episode_count: episodes, episode_length_sec: lengthSec, release_cadence: "daily at 8.00 pm", aspect_ratio: shape.id, resolution: resolutionOf(shape), convention_i_keep: "every episode ends on an open question", convention_i_break: "" },
     characters: (["lead", "opponent", "ally"] as const).map((role) => ({ id: role, role, name: "", want: "", obstacle: "", flaw: "", look: "", noun: "person", identity: [], first_line: "", aliases: [], reference_image: "", voice: { direction: "" } })),
     locations: [{ id: "main", name: "Main location", description: "", lighting: "", keywords: [], backplate: "" }],
     created: new Date().toISOString().slice(0, 10),

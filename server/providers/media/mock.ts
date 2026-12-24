@@ -6,6 +6,7 @@
 //   voice -> a short WAV tone
 import fs from "node:fs";
 import path from "node:path";
+import { shapeOf } from "../../../shared/frame";
 import { run, toolVersion } from "../../run";
 import type { MediaJob, MediaProvider, MediaResult } from "../types";
 
@@ -41,22 +42,24 @@ function wrap(text: string, width: number): string[] {
   return out;
 }
 
-export function svgCard(job: Pick<MediaJob, "label" | "prompt" | "kind">): string {
+export function svgCard(job: Pick<MediaJob, "label" | "prompt" | "kind"> & { aspect?: string }): string {
+  const { width: w, height: h } = shapeOf(job.aspect);
   const bg = colourFor(job.label + job.prompt);
-  const lines = wrap(job.prompt, 46).slice(0, 26);
-  const text = lines.map((l, i) => `<text x="60" y="${470 + i * 44}" font-size="30" fill="#ffffff" fill-opacity="0.92">${esc(l)}</text>`).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" width="540" height="960" font-family="-apple-system,Segoe UI,Arial,sans-serif">
-<rect width="1080" height="1920" fill="#${bg}"/>
-<rect y="0" width="1080" height="192" fill="#000" fill-opacity="0.28"/><rect y="1536" width="1080" height="384" fill="#000" fill-opacity="0.28"/>
-<text x="60" y="118" font-size="34" fill="#fff" fill-opacity="0.8">keep clear: top 10%</text>
-<text x="60" y="1760" font-size="34" fill="#fff" fill-opacity="0.8">keep clear: bottom 20%</text>
-<text x="60" y="320" font-size="64" font-weight="700" fill="#fff">${esc(job.label)}</text>
-<text x="60" y="384" font-size="30" fill="#fff" fill-opacity="0.75">MOCK ${job.kind.toUpperCase()} · placeholder, not AI output</text>
+  const top = Math.round(h * 0.1);
+  const low = Math.round(h * 0.8);
+  const lines = wrap(job.prompt, Math.round(w / 23.5)).slice(0, Math.floor((low - top - 280) / 44));
+  const text = lines.map((l, i) => `<text x="60" y="${top + 278 + i * 44}" font-size="30" fill="#ffffff" fill-opacity="0.92">${esc(l)}</text>`).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w / 2}" height="${h / 2}" font-family="-apple-system,Segoe UI,Arial,sans-serif">
+<rect width="${w}" height="${h}" fill="#${bg}"/>
+<rect y="0" width="${w}" height="${top}" fill="#000" fill-opacity="0.28"/><rect y="${low}" width="${w}" height="${h - low}" fill="#000" fill-opacity="0.28"/>
+<text x="60" y="${Math.round(top * 0.62)}" font-size="34" fill="#fff" fill-opacity="0.8">keep clear: top 10%</text>
+<text x="60" y="${low + Math.round((h - low) * 0.58)}" font-size="34" fill="#fff" fill-opacity="0.8">keep clear: bottom 20%</text>
+<text x="60" y="${top + 128}" font-size="64" font-weight="700" fill="#fff">${esc(job.label)}</text>
+<text x="60" y="${top + 192}" font-size="30" fill="#fff" fill-opacity="0.75">MOCK ${job.kind.toUpperCase()} · placeholder, not AI output</text>
 ${text}
 </svg>
 `;
 }
-
 // Seven-segment digits drawn with ffmpeg drawbox, so the clip shows its shot number without needing a font.
 const SEG: Record<string, string> = { "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abfgcd" };
 function digitBoxes(d: string, x: number, y: number, s: number): string[] {
@@ -74,7 +77,8 @@ export async function ffmpegAvailable(): Promise<boolean> {
 
 async function mockClip(job: MediaJob): Promise<string | null> {
   if (!(await ffmpegAvailable())) return null;
-  const W = 540, H = 960; // half of 1080x1920: quick to make, same 9:16 frame
+  const { width, height } = shapeOf(job.aspect);
+  const W = width / 2, H = Math.floor(height / 4) * 2; // half size: quick to make, same shape
   const secs = Math.max(1, Math.min(15, Math.round(job.seconds || 4)));
   const num = (/\d+/.exec(job.label)?.[0] ?? "0").slice(0, 2);
   const boxes = [...num].flatMap((d, i) => digitBoxes(d, 60 + i * 150, 300, 110));

@@ -5,8 +5,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { storySoFar } from "../shared/continuity";
 import * as D from "../shared/draft";
+import { resolutionOf, shapeOf } from "../shared/frame";
+import { isCard } from "../shared/scenes";
 import { panelImagePrompt } from "../shared/studio";
-import { DISCLOSURE_ROW, backplatePrompt, buildPrompt, changedParts, characterSheetPrompt, missingIdentity, renderPrompt, resolveCharacter, resolveLocation } from "../shared/prompt";
+import { DISCLOSURE_ROW, SHEET_ASPECT, backplatePrompt, buildPrompt, changedParts, characterSheetPrompt, missingIdentity, renderPrompt, resolveCharacter, resolveLocation } from "../shared/prompt";
 import * as R from "../shared/rules";
 import type { ArcEpisode, BatchEstimate, Beat, CheckResult, EdlRow, JobPlan, PromptLogRow, PromptParts, Script, Series, Shot, ShotPrompt } from "../shared/types";
 import { PROMPT_PART_LABELS, pad2 } from "../shared/types";
@@ -123,6 +125,20 @@ export function buildPrompts(id: string, n: number): { prompts: ShotPrompt[]; ke
   return { prompts, kept };
 }
 
+/**
+ * The series got a new shape: rewrite the shape in prompts that were never filmed and in the edit
+ * settings. A filmed shot keeps its prompt, because the clip really was made in the old shape.
+ */
+export function reshape(id: string, before: string) {
+  const series = W.loadSeries(id);
+  const [from, to] = [shapeOf(before).words, shapeOf(series.format.aspect_ratio).words];
+  for (const { n } of W.loadSeason(id).episodes) {
+    const ep = W.loadEpisode(id, n);
+    if (ep.prompts.length) W.savePrompts(id, n, ep.prompts.map((p) => (ep.log.some((r) => r.shot === String(p.shot)) ? p : { ...p, parts: { ...p.parts, shot_type: p.parts.shot_type.includes(from) ? p.parts.shot_type.replace(from, to) : `${p.parts.shot_type}, ${to}` } })));
+    if (ep.edl.length) W.saveEdl(id, n, ep.edl.map((r) => (r.shot === "META:export" ? { ...r, reason_for_the_cut: exportSetting(series) } : r)));
+  }
+}
+
 /** Pictures drawn after the prompts were written: add them to prompts that have no version yet. */
 export function attachReferences(series: Series, n: number) {
   const ep = W.loadEpisode(series.id, n);
@@ -204,7 +220,7 @@ function plan(id: string, n: number, scope: Scope, only?: string[]): Planned[] {
       const v = versions(key) + 1;
       out.push({
         kind: "image", target: key, provider: series.providers.image, seconds: 0, credits: null, note: `Character sheet: ${c.name}`, logShot: key, version: v, change: v > 1 ? "new character sheet" : "",
-        job: { kind: "image", label: `Character sheet: ${c.name}`, prompt: characterSheetPrompt(series, c), references: [], seconds: 0, aspect, outBase: path.join(dir, "refs", `${key}${v > 1 ? `-v${v}` : ""}`) },
+        job: { kind: "image", label: `Character sheet: ${c.name}`, prompt: characterSheetPrompt(series, c), references: [], seconds: 0, aspect: SHEET_ASPECT, outBase: path.join(dir, "refs", `${key}${v > 1 ? `-v${v}` : ""}`) },
         after: (file) => {
           const s = W.loadSeries(id);
           W.saveSeries({ ...s, characters: s.characters.map((x) => (x.id === c.id ? { ...x, reference_image: path.relative(dir, file).split(path.sep).join("/") } : x)) });
@@ -244,7 +260,7 @@ function plan(id: string, n: number, scope: Scope, only?: string[]): Planned[] {
     for (const panel of ep.storyboard) {
       const key = `board-${panel.shot}`;
       const shot = ep.shots.find((s) => s.shot === panel.shot);
-      if (!shot || (only ? !only.includes(key) : have(panel.image))) continue;
+      if (!shot || isCard(shot) || (only ? !only.includes(key) : have(panel.image))) continue; // a card is words on black: nothing to draw
       const c = resolveCharacter(shot, series.characters);
       const loc = resolveLocation(shot, series.locations);
       // Only real pictures are useful as references; mock cards are not.
@@ -393,8 +409,8 @@ export const EDL_META: [string, string][] = [
   ["captions_in_safe_zone", "yes"],
   ["dialogue_peak_db", "-6"],
   ["music_below_dialogue_db", "15"],
-  ["export", "1080x1920 30fps mp4"],
 ];
+const exportSetting = (series: Series) => `${resolutionOf(shapeOf(series.format.aspect_ratio))} 30fps mp4`;
 
 export function buildEdl(id: string, n: number): EdlRow[] {
   const ep = W.loadEpisode(id, n);
@@ -410,7 +426,7 @@ export function buildEdl(id: string, n: number): EdlRow[] {
       continuity_fix: prev?.continuity_fix ?? "",
     };
   });
-  const meta: EdlRow[] = EDL_META.map(([k, v]) => ({ shot: `META:${k}`, in_sec: "", out_sec: "", length_sec: "", reason_for_the_cut: old.get(`META:${k}`)?.reason_for_the_cut || v, continuity_fix: "" }));
+  const meta: EdlRow[] = [...EDL_META, ["export", exportSetting(W.loadSeries(id))] as [string, string]].map(([k, v]) => ({ shot: `META:${k}`, in_sec: "", out_sec: "", length_sec: "", reason_for_the_cut: old.get(`META:${k}`)?.reason_for_the_cut || v, continuity_fix: "" }));
   const rows = [...cuts, ...meta];
   W.saveEdl(id, n, rows);
   return rows;
@@ -426,8 +442,8 @@ export function episodeChecks(id: string, n: number): CheckResult[] {
   if (ep.beats.length) out.push(R.checkBeats(ep.beats, L, h));
   if (ep.script) out.push(R.checkScript(ep.script, L));
   if (ep.shots.length) out.push(R.checkShots(ep.shots, L, h));
-  if (ep.log.length) out.push(R.checkPromptLog(ep.log, series.characters));
-  if (ep.edl.length) out.push(R.checkEdl(ep.edl, L, h));
+  if (ep.log.length) out.push(R.checkPromptLog(ep.log, series.characters, series.format.aspect_ratio));
+  if (ep.edl.length) out.push(R.checkEdl(ep.edl, L, h, series.format.aspect_ratio));
   return out;
 }
 

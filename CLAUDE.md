@@ -2,7 +2,7 @@
 
 ## What this is
 
-**Lahlah Drama**: a local-first app (Node 20+, TypeScript, React + Vite) for producing a long serialised vertical micro drama, 6 to 100 episodes of 45 to 180 seconds, with the same characters and places throughout. Companion tool for the course *Create Micro Drama with AI* (TGS-2026066846). Sibling of LahLah Video (`../mobile/iOS/lahlahvideo`), whose `lahlah-edit/1` hand-off file this app writes.
+**Lahlah Drama**: a local-first app (Node 20+, TypeScript, React + Vite) for producing a long serialised vertical micro drama, 6 to 100 episodes of 45 to 180 seconds (vertical by default; 16:9, 1:1 and 4:5 are allowed), with the same characters and places throughout. Companion tool for the course *Create Micro Drama with AI* (TGS-2026066846). Sibling of LahLah Video (`../lahlahvideoapp`), whose `lahlah-edit/1` hand-off file this app writes.
 
 Write the name as "Lahlah Drama" exactly.
 
@@ -24,14 +24,17 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
 ## Layout
 
 - `shared/` is pure and has no Node or DOM imports. Server, browser and tests all use it.
+  - `frame.ts` picture shapes. `scenes.ts` scenes, spoken lines, on-screen text. `clipName.ts` clip file names.
   - `types.ts` data model. `rules.ts` validation. `draft.ts` writer briefs and deterministic drafts. `prompt.ts` five-part prompts. `continuity.ts` story so far. `courseCsv.ts` course file formats.
 - `server/` plain `node:http`, no framework.
   - `main.ts` entry (127.0.0.1 only, Host and Origin checks). `api.ts` routes. `workspace.ts` all disk I/O. `pipeline.ts` the steps and the cost gate. `exportPack.ts`. `sample.ts` seed data. `env.ts` `.env` loading and `redact()`. `run.ts` child processes without a shell.
+  - `musePack.ts` the Meta Muse ZIP in Downloads. `assetPack.ts` the "Download everything" ZIP. `pack.ts` ZIP and PNG writers. `lahlahVideo.ts` the LahLah Video connector (reads its control.json; never log or return the key).
+  - `sampleInterview.ts` The Last Cup, six full episodes; its pictures are in `public/samples/the-last-cup/` (Vite copies them to `dist/`, so the desktop app has them).
   - `providers/types.ts` the two interfaces. `providers/registry.ts` the list. One file per provider under `writing/` and `media/`.
   - `autopilot.ts` storyline to finished series, resumable, state in `<series>/autopilot.json`. `agent.ts` the Claude/Codex panel, with one-step undo. `studio.ts` bible, reference sets, storyboard, prompt polish.
 - `src-tauri/` desktop shell: runs the bun-compiled server on a free port. Series live in `~/Lahlah Drama`.
-- `src/` React app. `App.tsx` shell, six tabs and hash routing. `AgentPanel.tsx`, `Autopilot.tsx`. `views/` Bible, Season, Episode, Storyboard, CharacterSets, Settings. `ui.tsx` Grid, Checks, Field.
-- `workspace/` the user's series. Git-ignored. The sample series is re-created at start whenever it is missing.
+- `src/` React app. `App.tsx` shell, six tabs and hash routing. `AgentPanel.tsx`, `Autopilot.tsx`. `views/` Bible, Season, Episode, Storyboard, CharacterSets, Settings, ExportFlow (the five steps from Muse to publishing). `ui.tsx` Grid, Checks, Field.
+- `workspace/` the user's series. Git-ignored. Both sample series are re-created at start whenever they are missing.
 
 ## Rules to keep
 
@@ -41,6 +44,10 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
 - **Readable text is coverage = editor**: `forceEditorForText` runs on every save and on every writer reply.
 - **The mock providers stay the default** and must run the whole pipeline with no key.
 - **Money**: no generation without `estimate()` then `generate()` with the matching token. Paid providers are not contacted while `allow_paid` is off. Do not weaken this.
+- **Workflow**: Lahlah Drama -> Meta Muse (by hand, from the ZIP) -> LahLah Video -> YouTube, TikTok or Instagram. This app never publishes.
+- **Shape**: read it from `shapeOf(series.format.aspect_ratio)`; never hard-code 9:16. The course asks for 9:16, so another shape is an advice line, not a fail. The character sheet is always 16:9.
+- **Character sheet**: three panels on mid-grey: front full body cropped at the neck, back full body, large face close-up. The user set this format.
+- **Hand-off**: every shot has a clip on the timeline (a still when it is not filmed). An end card inside a shot becomes its own black clip. Do not rename `lahlah-edit/1` fields. Never replace a project in LahLah Video without the `replaces` confirmation.
 - **Secrets**: only from the environment or `.env`. Never write one to `workspace/`, a log or an API response. Pass error text through `redact()`.
 - **Provider honesty**: each adapter's header comment and its `status` say what was verified. `verified` means it was run end to end. Do not mark a provider verified without running a real job.
 - **UI copy**: plain, direct, second person. No stock phrases.
@@ -48,15 +55,16 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
 
 ## State on 24 Dec 2026
 
-- Verified end to end: mock writer, mock media, export pack, course checkers on the exported files. 71 tests pass.
-- Run live: Claude Code writer (whole two-episode series), Codex writer (one beat sheet), Codex images (one character sheet), both agents in the AI panel.
+- Verified end to end: mock writer, mock media, export pack, course checkers on the exported files. 87 tests pass. The Last Cup passes every rule in `shared/rules.ts`.
+- Run live: Claude Code writer (whole two-episode series), Codex writer (one beat sheet), Codex images (every picture in The Last Cup), both agents in the AI panel.
 - Built, not run on a live job: Higgsfield MCP, Claude API, OpenAI API, Higgsfield image, Higgsfield voice, Seedance 2.5 on Higgsfield. Flags and model ids were checked with `--help`, `higgsfield model get` and `higgsfield generate cost` only.
+- Hand-off checked with LahLah Video's own importer code and a stand-in server, not in the live app. The Muse ZIP has not been run through a Muse account; whether Muse takes a ZIP directly is unknown.
 - Stub: Seedance direct API (`seedance-ark`).
-- Not published anywhere. No remote repository.
 
 ## Gotchas
 
 - This Tauri app replaced an older Electron "LahLah Drama.app" on 24 Dec 2026 (same bundle ID). The old one kept its series in `~/Documents/LahLah Drama`; this one uses `~/Lahlah Drama`.
+- Tests and trials: set `LAHLAH_DOWNLOADS` and `LAHLAH_VIDEO_CONTROL`, or they write to the real Downloads folder and the user's open LahLah Video project.
 - An effect must not return a value: `useEffect(() => el.scrollIntoView())` blanked the page.
 - `window.confirm` does nothing in the desktop window; use the app's own dialog.
 

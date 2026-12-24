@@ -1,16 +1,18 @@
 // The shell, laid out like LahLah Video: top bar, AI assistant on the far left, the studio tabs,
 // the workspace, and the episode's shots along the bottom.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { Episode } from "../shared/types";
 import { AutopilotBar, GenerateDialog } from "./Autopilot";
 import { editing } from "./clipboard";
 import { AgentPanel } from "./AgentPanel";
 import { api, type AppState, type SeriesView } from "./api";
 import { Icon, type IconName } from "./icons";
-import { Status, useAction, writerName } from "./ui";
+import { ShapeSelect, Status, useAction, writerName } from "./ui";
+import { shapeOf } from "../shared/frame";
 import { BibleView } from "./views/BibleView";
 import { CharacterSetsView } from "./views/CharacterSetsView";
 import { EpisodeView } from "./views/EpisodeView";
+import { ExportFlow } from "./views/ExportFlow";
 import { SeasonView } from "./views/SeasonView";
 import { SettingsView } from "./views/SettingsView";
 import { StoryboardView } from "./views/StoryboardView";
@@ -40,7 +42,7 @@ export function App() {
   const [creating, setCreating] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [asking, setAsking] = useState<{ text: string; yes: () => void } | null>(null); // the app window has no window.confirm
-  const [draft, setDraft] = useState({ title: "", episodes: 12, length: 60 });
+  const [draft, setDraft] = useState({ title: "", episodes: 12, length: 60, aspect: "9:16" });
   const [premise, setPremise] = useState("");
   const [dark, setDark] = useState(() => (localStorage.getItem("theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark");
   const a = useAction();
@@ -134,7 +136,7 @@ export function App() {
   };
 
   return (
-    <div className="shell">
+    <div className="shell" style={{ "--shape": shapeOf(series.format.aspect_ratio).id.replace(":", " / ") } as CSSProperties}>
       <header className="topbar">
         <div className="brand">
           <span className="mark" />
@@ -190,7 +192,7 @@ export function App() {
           {nav.tab === "episodes" && (
             <div className="subbar">
               <div className="seg">
-                {([["season", "Season planner"], ["bible", "Series bible"], ["export", `Edit and export: episode ${nav.ep}`]] as const).map(([k, l]) => (
+                {([["season", "Season planner"], ["bible", "Series bible"], ["export", "Make the video"]] as const).map(([k, l]) => (
                   <button key={k} className={nav.sub === k ? "on" : ""} onClick={() => go({ sub: k })}>{l}</button>
                 ))}
               </div>
@@ -215,6 +217,7 @@ export function App() {
               <BibleView key={`${id}-${rev}`} view={view} onSaved={saved} />
             </>
           )}
+          {nav.tab === "episodes" && nav.sub === "export" && <ExportFlow key={`flow-${id}`} series={series} n={nav.ep} onChanged={refresh} onGo={(tab) => go({ tab })} />}
           {nav.tab === "episodes" && nav.sub === "export" && <EpisodeView key={`export-${id}-${nav.ep}-${rev}`} series={series} n={nav.ep} steps={[5]} onSeriesChanged={changed} />}
           {nav.tab === "storyboard" && <StoryboardView key={`${id}-${nav.ep}-${rev}`} series={series} n={nav.ep} writerLabel={writerLabel} onChanged={changed} />}
           {nav.tab === "characters" && <CharacterSetsView key={id} series={series} n={nav.ep} writerLabel={writerLabel} onSaved={saved} />}
@@ -255,11 +258,12 @@ export function App() {
       )}
       {creating && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label="New series">
-          <form className="dialog" onSubmit={(e) => { e.preventDefault(); a.run("Creating", async () => { const r = await api.newSeries(draft.title, draft.episodes, draft.length); await loadState(); setCreating(false); setDraft({ title: "", episodes: 12, length: 60 }); go({ id: r.id, tab: "episodes", sub: "bible", ep: 1 }); }); }}>
+          <form className="dialog" onSubmit={(e) => { e.preventDefault(); a.run("Creating", async () => { const r = await api.newSeries(draft.title, draft.episodes, draft.length, draft.aspect); await loadState(); setCreating(false); setDraft({ title: "", episodes: 12, length: 60, aspect: "9:16" }); go({ id: r.id, tab: "episodes", sub: "bible", ep: 1 }); }); }}>
             <h3>New series</h3>
             <input autoFocus className="text-field" placeholder="Series title" aria-label="Series title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
             <label>Episodes <input type="number" min={1} max={100} value={draft.episodes} onChange={(e) => setDraft({ ...draft, episodes: Number(e.target.value) })} /></label>
             <label>Seconds each <input type="number" min={45} max={180} value={draft.length} onChange={(e) => setDraft({ ...draft, length: Number(e.target.value) })} /></label>
+            <label>Shape <ShapeSelect value={draft.aspect} onChange={(aspect) => setDraft({ ...draft, aspect })} /></label>
             <div className="actions end">
               <button type="button" className="btn" onClick={() => setCreating(false)}>Cancel</button>
               <button className="btn primary" disabled={!draft.title.trim()}>Create</button>

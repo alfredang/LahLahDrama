@@ -6,7 +6,7 @@ import http from "node:http";
 import path from "node:path";
 import { ROOT, loadDotEnv, log } from "./env";
 import { handle } from "./api";
-import { seedSample } from "./sample";
+import { seedInterview, seedSample } from "./sample";
 import { home } from "./workspace";
 
 const loaded = loadDotEnv();
@@ -34,6 +34,7 @@ function local(req: http.IncomingMessage): boolean {
 async function main() {
   fs.mkdirSync(home(), { recursive: true });
   if (seedSample()) log("Sample series added: The Kueh Heiress.");
+  if (seedInterview()) log("Sample series added: The Last Cup.");
 
   type Mw = (req: http.IncomingMessage, res: http.ServerResponse, next: () => void) => void;
   let vite: { middlewares: Mw } | null = null;

@@ -5,9 +5,14 @@ import path from "node:path";
 import { checkContinuity, storySoFar, syncContinuity } from "../shared/continuity";
 import * as C from "../shared/courseCsv";
 import * as R from "../shared/rules";
+import { isCard } from "../shared/scenes";
 import type { ArcEpisode, Continuity, EdlRow, PromptLogRow, PromptParts, Script, Series, Shot } from "../shared/types";
+import { findShape, resolutionOf, shapeOf } from "../shared/frame";
 import { redact } from "./env";
-import { exportPack } from "./exportPack";
+import { editTitle, exportPack, joinPacks } from "./exportPack";
+import { openInVideo } from "./lahlahVideo";
+import { missingFor, musePack } from "./musePack";
+import { assetPack } from "./assetPack";
 import * as P from "./pipeline";
 import * as Auto from "./autopilot";
 import * as S from "./studio";
@@ -120,7 +125,10 @@ function csvIn(id: string, kind: string, n: number, text: string) {
     if (b.arc.length) W.saveSeason(id, { episodes: b.arc.map((e) => ({ ...e, payoff: old.find((o) => o.n === e.n)?.payoff ?? "", status: old.find((o) => o.n === e.n)?.status ?? "planned" })) });
     return;
   }
-  if (kind === "format") return W.saveSeries({ ...series, format: C.formatFromCsv(text, series.format) });
+  if (kind === "format") {
+    W.saveSeries({ ...series, format: C.formatFromCsv(text, series.format) });
+    return P.reshape(id, series.format.aspect_ratio);
+  }
   if (kind === "beats") return W.saveBeats(id, n, need(C.beatsFromCsv(text), "beat sheet"));
   if (kind === "shots") return void P.saveShotsChecked(id, n, need(C.shotsFromCsv(text), "shot list"));
   if (kind === "log") return W.saveLog(id, n, need(C.logFromCsv(text), "prompt log"));
@@ -162,7 +170,9 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
 
     if (a === "open" && id && method === "POST") {
       if (!Object.hasOwn(SITES, id)) throw new HttpError(404, "Not found.");
-      await openOutside(SITES[id]);
+      // The Muse app when this Mac has it, else Meta AI in the browser.
+      const inApp = id === "meta" && process.platform === "darwin" && (await run("open", ["-b", "com.meta.endo"], { timeoutMs: 10_000 })).code === 0;
+      if (!inApp) await openOutside(SITES[id]);
       return json({ ok: true }), true;
     }
     if (a === "higgsfield" && id === "login" && method === "POST") return json({ ok: await mcpLogin() }), true;
@@ -176,7 +186,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
       const q = await body(req);
       const title = String(q.title ?? "").trim();
       if (!title) throw new HttpError(400, "Give the series a title.");
-      const s = newSeries(title, clamp(q.episodes, 1, 100, 6), clamp(q.length, 45, 180, 60));
+      const s = newSeries(title, clamp(q.episodes, 1, 100, 6), clamp(q.length, 45, 180, 60), String(q.aspect ?? ""));
       return json({ id: s.id }), true;
     }
     if (a !== "series" || !id) throw new HttpError(404, "Not found.");
@@ -187,7 +197,11 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
       if (method === "PUT") {
         const s = (await body(req)).series as Series;
         if (!s || s.id !== id) throw new HttpError(400, "The series in the request does not match the address.");
-        W.saveSeries({ ...s, schema: "lahlah-drama/1" });
+        const before = W.loadSeries(id).format.aspect_ratio;
+        const shape = findShape(s.format.aspect_ratio);
+        const turned = shape && shape.id !== shapeOf(before).id; // a new shape brings its own resolution
+        W.saveSeries({ ...s, schema: "lahlah-drama/1", ...(turned && { format: { ...s.format, aspect_ratio: shape.id, resolution: resolutionOf(shape) } }) });
+        if (turned) P.reshape(id, before);
         return json(seriesView(id)), true;
       }
     }
@@ -208,6 +222,44 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
       else if (c === "film") Auto.film(id, Number(q.count), Number(q.credits));
       else throw new HttpError(404, "Not found.");
       return json({ run: Auto.autopilotStatus(id) }), true;
+    }
+    if (b === "muse" && !c && method === "POST") {
+      const r = musePack(id, chosen((await body(req)).episodes, id));
+      if (process.platform === "darwin" && !process.env.LAHLAH_DOWNLOADS) await run("open", ["-R", r.file], { timeoutMs: 10_000 }); // show it in Finder
+      return json(r), true;
+    }
+    if (b === "assets" && !c && method === "POST") {
+      const r = assetPack(id);
+      if (process.platform === "darwin" && !process.env.LAHLAH_DOWNLOADS) await run("open", ["-R", r.file], { timeoutMs: 10_000 }); // show it in Finder
+      return json(r), true;
+    }
+    if (b === "video" && !c && method === "POST") {
+      const q = await body(req);
+      const asked = chosen(q.episodes, id);
+      const ready = asked.filter((n) => W.loadEpisode(id, n).shots.length);
+      if (!ready.length) throw new HttpError(400, "Write a shot list first, then open the episode in LahLah Video.");
+      const notes: string[] = [];
+      let file = "";
+      for (const n of ready) {
+        const r = await exportPack(id, n);
+        file = path.join(r.dir, "lahlah-edit.json");
+        notes.push(...r.notes.map((x) => (ready.length > 1 ? `Episode ${n}: ${x}` : x)));
+      }
+      const edit = ready.length > 1 ? joinPacks(id, ready) : { file, title: editTitle(W.loadSeries(id), W.loadEpisode(id, ready[0])) };
+      return json({ ...(await openInVideo(edit.file, edit.title, q.replace === true)), title: edit.title, episodes: ready, notes }), true;
+    }
+    if (b === "ready" && method === "GET") {
+      const real = (rel: string) => /\.(png|jpe?g|webp)$/i.test(rel) && fs.existsSync(W.inside(id, rel));
+      const s = W.loadSeries(id);
+      return json({
+        pictures: { have: [...s.characters.map((x) => x.reference_image), ...s.locations.map((x) => x.backplate)].filter(real).length, of: s.characters.length + s.locations.length },
+        episodes: W.loadSeason(id).episodes.map(({ n, title }) => {
+          const ep = W.loadEpisode(id, n);
+          const toDraw = ep.shots.filter((x) => !isCard(x));
+          const film = ep.shots.filter((x) => x.coverage === "generate");
+          return { n, title, missing: missingFor(ep), frames: { have: ep.storyboard.filter((p) => real(p.image)).length, of: toDraw.length }, film: film.map((x) => ({ shot: x.shot, label: `${x.shot}. ${x.subject}` })), clips: { have: film.filter((x) => ep.log.some((l) => l.shot === String(x.shot) && l.accepted !== "no")).length, of: film.length } };
+        }),
+      }), true;
     }
     if (b === "refs" && c === "open" && method === "POST") {
       await openOutside(W.inside(id, "refs"));
@@ -301,3 +353,10 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
 const clamp = (v: unknown, lo: number, hi: number, dflt: number) => (Number.isFinite(Number(v)) && v !== "" && v !== null && v !== undefined ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : dflt);
 const scope = (v: unknown): P.Scope => (v === "refs" || v === "voices" || v === "views" || v === "board" ? v : "shots");
 const only = (v: unknown): string[] | undefined => (Array.isArray(v) && v.length ? v.map(String) : undefined);
+/** The episodes a pack covers: the ones asked for, or the whole season. */
+const chosen = (v: unknown, id: string): number[] => {
+  const all = W.loadSeason(id).episodes.map((e) => e.n);
+  const list = Array.isArray(v) && v.length ? all.filter((n) => v.map(Number).includes(n)) : all;
+  if (!list.length) throw new HttpError(400, "There is no such episode.");
+  return list;
+};

@@ -1,5 +1,6 @@
 // Briefs, readers and offline drafts for the studio steps: series bible from a premise, character
 // reference sets, storyboard panels and writer-polished video prompts.
+import { shapeOf } from "./frame";
 import type { Character, PromptParts, ReferenceView, Series, Shot, ShotPrompt, StoryboardPanel } from "./types";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v)).trim();
@@ -11,16 +12,17 @@ const line = (v: unknown) => str(v).replace(/\s+/g, " ");
 // ------------------------------------------------------------------ series bible
 export function bibleBrief(series: Series, premise: string, nameIt = false): string {
   return [
-    `SERIES: ${series.title}. ${series.format.episode_count} episodes of ${series.format.episode_length_sec} seconds, vertical ${series.format.aspect_ratio}.`,
+    `SERIES: ${series.title}. ${series.format.episode_count} episodes of ${series.format.episode_length_sec} seconds, ${shapeOf(series.format.aspect_ratio).words}.${series.genre ? ` GENRE: ${series.genre}.` : ""}`,
     `PREMISE: ${premise}`,
     "",
     `TASK: write the series bible.${nameIt ? " Give the series a short, original title of one to four words." : ""}`,
     "RULES:",
+    "- genre is two to six words, e.g. workplace drama, hidden identity.",
     "- logline.text is one sentence of 35 words or fewer: When [event], a [flawed lead] must [goal] before [deadline], or [what is lost].",
-    "- Exactly three characters with roles lead, opponent, ally. All fictional. Each has want, obstacle, flaw, look (age, hair, clothes), noun (woman or man), 3 to 4 short identity words (hair, clothing, one object), first_line (12 words or fewer), aliases, voice direction.",
+    "- Exactly three characters with roles lead, opponent, ally. All fictional. Each has want, obstacle, flaw, look (age, background, hair, top, trousers or skirt, shoes: enough to draw them from head to foot), noun (woman or man), 3 to 4 short identity words (hair, clothing, one object), first_line (12 words or fewer), aliases, voice direction.",
     "- Exactly two locations. description is the empty place with no people and no readable signs. lighting is one line. keywords are words a shot list would use for the place.",
     "- style.look is the picture style; style.avoid lists what the video model must not do.",
-    'OUTPUT: {"title":"","logline":{"text":"","event":"","lead":"","goal":"","loss":""},"series_question":"","characters":[{"role":"lead","name":"","want":"","obstacle":"","flaw":"","look":"","noun":"woman","identity":[""],"first_line":"","aliases":[""],"voice":""}],"locations":[{"name":"","description":"","lighting":"","keywords":[""]}],"style":{"look":"","avoid":""}}',
+    'OUTPUT: {"title":"","genre":"","logline":{"text":"","event":"","lead":"","goal":"","loss":""},"series_question":"","characters":[{"role":"lead","name":"","want":"","obstacle":"","flaw":"","look":"","noun":"woman","identity":[""],"first_line":"","aliases":[""],"voice":""}],"locations":[{"name":"","description":"","lighting":"","keywords":[""]}],"style":{"look":"","avoid":""}}',
   ].join("\n");
 }
 
@@ -35,6 +37,7 @@ export function readBible(json: unknown, series: Series): Series {
   const s = (o.style ?? {}) as Record<string, unknown>;
   return {
     ...series,
+    genre: line(o.genre) || series.genre || "",
     logline: { text: line(l.text), event: line(l.event), lead: line(l.lead), goal: line(l.goal), loss: line(l.loss) },
     series_question: line(o.series_question),
     characters: characters.map((c, i) => {
@@ -47,7 +50,8 @@ export function readBible(json: unknown, series: Series): Series {
 }
 
 // ------------------------------------------------------------------ character reference sets
-export const REFERENCE_VIEWS = ["Front, full body", "Three-quarter view", "Profile", "Face close-up, neutral", "Face close-up, emotional", "Signature object detail"];
+// The sheet already holds the front, the back and the face. These are extra, for scenes that need them.
+export const REFERENCE_VIEWS = ["Three-quarter view", "Profile", "Face close-up, emotional", "Signature object detail"];
 
 const viewPrompt = (c: Character, view: string) =>
   `Character reference photo, vertical 9:16, ${view.toLowerCase()}: one ${c.noun || "person"}, ${c.look.trim().replace(/\.$/, "")}; ${c.identity.join(", ")}; plain warm-grey studio background; soft even light; no text.`;
@@ -91,7 +95,7 @@ export function storyboardBrief(series: Series, shots: Shot[], context: string):
     "TASK: write one storyboard panel for every shot in this shot list.",
     `SHOTS: ${JSON.stringify(shots)}`,
     "RULES:",
-    "- composition says where everything sits in the vertical 9:16 frame: foreground, subject, background.",
+    `- composition says where everything sits in the ${shapeOf(series.format.aspect_ratio).words} frame: foreground, subject, background.`,
     "- camera is the angle and move in a few words.",
     "- mood is the light and feeling in a few words.",
     "- Keep faces out of the top 10% and bottom 20% of the frame.",
@@ -113,10 +117,11 @@ export function readStoryboard(json: unknown, shots: Shot[]): StoryboardPanel[] 
 
 export function panelImagePrompt(series: Series, shot: Shot, panel: StoryboardPanel, hasRefs: boolean): string {
   return [
-    `Storyboard frame for a vertical 9:16 drama, shot ${shot.shot}: ${panel.composition}.`,
+    `Storyboard frame for a ${shapeOf(series.format.aspect_ratio).words} drama, shot ${shot.shot}: ${shot.subject.replace(/:\s*[A-Z0-9 .,'&·-]+$/, "")}; ${shot.action}.`,
+    `Composition: ${panel.composition}.`,
     `Camera: ${panel.camera}. Mood: ${panel.mood}.`,
     `Style: ${series.style.look}.`,
-    hasRefs ? "Keep the person and place the same as in the attached reference images." : "",
+    hasRefs ? "Keep the person and place the same as in the attached reference images. Show one full-frame photograph of the scene, not a character sheet and not panels." : "",
     "No text, no captions, no watermark.",
   ]
     .filter(Boolean)

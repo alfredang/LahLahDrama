@@ -2,11 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { AutopilotRun, ProviderInfo } from "../shared/types";
 import { api } from "./api";
-import { Status, useAction } from "./ui";
+import { ShapeSelect, Status, useAction } from "./ui";
 
 export function GenerateDialog({ providers, onClose, onStarted }: { providers: ProviderInfo[]; onClose: () => void; onStarted: (id: string) => Promise<void> }) {
   const has = (kind: ProviderInfo["kind"], id: string) => !!providers.find((p) => p.kind === kind && p.id === id)?.available;
-  const [q, setQ] = useState({ idea: "", title: "", episodes: 6, produce: 6, length: 60, writing: has("writing", "claude-code") ? "claude-code" : "codex", sheets: has("image", "codex-image"), frames: false, video: "none", allow_paid: false });
+  const [q, setQ] = useState({ idea: "", title: "", episodes: 6, produce: 6, length: 60, aspect: "9:16", writing: has("writing", "claude-code") ? "claude-code" : "codex", sheets: has("image", "codex-image"), frames: false, video: "none", allow_paid: false });
   const a = useAction();
   const set = (patch: Partial<typeof q>) => setQ((x) => ({ ...x, ...patch }));
   const paid = q.video === "seedance-2.5" || q.video === "higgsfield-mcp";
@@ -28,13 +28,14 @@ export function GenerateDialog({ providers, onClose, onStarted }: { providers: P
               <option value="codex" disabled={!has("writing", "codex")}>Codex</option>
             </select>
           </label>
+          <label className="wide">Shape <ShapeSelect value={q.aspect} onChange={(aspect) => set({ aspect })} /></label>
           <label className="wide">Title (optional) <input value={q.title} placeholder="The writer names it" onChange={(e) => set({ title: e.target.value })} /></label>
           <label className="wide">Video
             <select value={q.video} onChange={(e) => set({ video: e.target.value })}>
               <option value="none">No video yet, write everything first</option>
               <option value="higgsfield-mcp">Higgsfield MCP{mcp ? "" : " (sign in needed)"}</option>
               <option value="seedance-2.5" disabled={!has("video", "seedance-2.5")}>Higgsfield CLI</option>
-              <option value="paste">I'll paste the prompts into Meta AI or Gemini</option>
+              <option value="paste">I'll make the clips in Meta Muse</option>
               <option value="mock">Placeholder clips (free, for a timing check)</option>
             </select>
           </label>

@@ -28,6 +28,12 @@ export interface EpisodeView {
   dir?: string;
 }
 
+/** What each episode still needs on the way to a finished video. */
+export interface Ready {
+  pictures: { have: number; of: number };
+  episodes: { n: number; title: string; missing: string[]; frames: { have: number; of: number }; clips: { have: number; of: number }; film: { shot: number; label: string }[] }[];
+}
+
 async function call<T>(method: string, url: string, data?: unknown): Promise<T> {
   const res = await fetch(url, { method, headers: data === undefined ? undefined : { "content-type": "application/json" }, body: data === undefined ? undefined : JSON.stringify(data) });
   const json = (await res.json().catch(() => ({ error: `The server answered ${res.status}.` }))) as T & { error?: string };
@@ -40,7 +46,7 @@ export const api = {
   state: () => call<AppState>("GET", "/api/state"),
   saveSettings: (s: Partial<Settings>) => call<Settings>("PUT", "/api/settings", s),
   resetSample: () => call<{ id: string }>("POST", "/api/sample/reset", {}),
-  newSeries: (title: string, episodes: number, length: number) => call<{ id: string }>("POST", "/api/series", { title, episodes, length }),
+  newSeries: (title: string, episodes: number, length: number, aspect: string) => call<{ id: string }>("POST", "/api/series", { title, episodes, length, aspect }),
   series: (id: string) => call<SeriesView>("GET", `/api/series/${id}`),
   saveSeries: (s: Series) => call<SeriesView>("PUT", `/api/series/${s.id}`, { series: s }),
   saveSeason: (id: string, season: Season) => call<SeriesView>("PUT", `/api/series/${id}/season`, season),
@@ -65,6 +71,10 @@ export const api = {
     if (!res.ok) throw new Error(json.error ?? `The server answered ${res.status}.`);
     return json;
   },
+  ready: (id: string) => call<Ready>("GET", `/api/series/${id}/ready`),
+  museZip: (id: string, episodes: number[]) => call<{ file: string; clips: number; notes: string[] }>("POST", `/api/series/${id}/muse`, { episodes }),
+  everythingZip: (id: string) => call<{ file: string; files: number; bytes: number; notes: string[] }>("POST", `/api/series/${id}/assets`, {}),
+  openInVideo: (id: string, episodes: number[], replace: boolean) => call<{ opened: boolean; replaces?: string; title: string; notes: string[] }>("POST", `/api/series/${id}/video`, { episodes, replace }),
   undoAgent: (id: string) => call<{ restored: number }>("POST", `/api/series/${id}/agent/undo`, {}),
   estimate: (id: string, n: number, scope: string, only?: string[]) => call<BatchEstimate>("POST", `${ep(id, n)}/estimate`, { scope, only }),
   file: (id: string, rel: string) => `/files/${id}/${rel.split("/").map(encodeURIComponent).join("/")}`,

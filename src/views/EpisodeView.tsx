@@ -1,8 +1,8 @@
 // One episode, six steps: beats -> script -> shots -> prompts -> generate and log -> edit list and export.
 import { useEffect, useState } from "react";
-import { changedParts, renderPrompt } from "../../shared/prompt";
+import { changedParts, renderPrompt, videoMessage } from "../../shared/prompt";
 import { spokenWords, wordLimit } from "../../shared/rules";
-import type { BatchEstimate, Beat, EdlRow, PromptLogRow, PromptParts, ScriptLine, Series, Shot, ShotPrompt } from "../../shared/types";
+import type { BatchEstimate, Beat, EdlRow, PromptLogRow, PromptParts, Script, ScriptLine, Series, Shot, ShotPrompt } from "../../shared/types";
 import { PROMPT_PART_LABELS, epDir } from "../../shared/types";
 import { api, type EpisodeView as EpView } from "../api";
 import { copyText, editing } from "../clipboard";
@@ -205,7 +205,7 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
           </div>
           {!ep.prompts.length && <p className="empty">No prompts yet. Build them from the shot list.</p>}
           {ep.prompts.map((p) => (
-            <PromptCard key={p.shot} p={p} series={series} versions={ep.log.filter((r) => r.shot === String(p.shot)).length} busy={!!a.busy} onClip={(tool, f) => act(`Adding the clip to shot ${p.shot}`, () => api.addClip(id, n, p.shot, tool, f), () => `Clip added to shot ${p.shot}. Judge it in step 5.`)} onError={a.setError} onRefine={(part, value) => act("Saving the change", () => api.post(id, n, "prompts/refine", { shot: p.shot, part, value }), () => `Shot ${p.shot}: one change saved. Generate the next version in step 5.`)} />
+            <PromptCard key={p.shot} p={p} series={series} shot={ep.shots.find((s) => s.shot === p.shot)} script={ep.script} versions={ep.log.filter((r) => r.shot === String(p.shot)).length} busy={!!a.busy} onClip={(tool, f) => act(`Adding the clip to shot ${p.shot}`, () => api.addClip(id, n, p.shot, tool, f), () => `Clip added to shot ${p.shot}. Judge it in step 5.`)} onError={a.setError} onRefine={(part, value) => act("Saving the change", () => api.post(id, n, "prompts/refine", { shot: p.shot, part, value }), () => `Shot ${p.shot}: one change saved. Generate the next version in step 5.`)} />
           ))}
         </section>
       )}
@@ -231,7 +231,7 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
       {step === 5 && (
         <section className="card">
           <div className="card-head">
-            <p className="muted">Every cut needs a reason, and at least one continuity fix must be logged. The export pack opens in LahLah Video (lahlah-edit.json) or CapCut, and always carries the AI disclosure note.</p>
+            <p className="muted">Every cut needs a reason, and at least one continuity fix must be logged. The export pack is also a plain folder for CapCut or another editor, and always carries the AI disclosure note.</p>
             <div className="actions">
               <button className="ghost" disabled={!!a.busy || !ep.shots.length} onClick={() => act("Building the edit list", () => api.post(id, n, "edl/build"), () => "Edit decision list built from the shot list. Your reasons and fixes were kept.")}>
                 {ep.edl.length ? "Refresh from the shot list" : "Build the edit list"}
@@ -240,7 +240,7 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
               <button className="ghost" disabled={dirty !== "edl"} onClick={() => act("Saving", () => api.put(id, n, "edl", edl), () => "Saved to edit-decision-list.csv.")}>
                 Save
               </button>
-              <button className="primary" disabled={!!a.busy || !ep.shots.length || dirty === "edl"} onClick={() => act("Building the export pack", () => api.post(id, n, "export"), (x) => `Export pack ready: ${x.files?.length} files in ${x.dir}${x.notes?.length ? `. Note: ${x.notes.join(" ")}` : ""}`)}>
+              <button className="ghost" disabled={!!a.busy || !ep.shots.length || dirty === "edl"} onClick={() => act("Building the export pack", () => api.post(id, n, "export"), (x) => `Export pack ready: ${x.files?.length} files in ${x.dir}${x.notes?.length ? `. Note: ${x.notes.join(" ")}` : ""}`)}>
                 Build export pack
               </button>
             </div>
@@ -266,7 +266,7 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
   );
 }
 
-function PromptCard({ p, series, versions, busy, onClip, onError, onRefine }: { p: ShotPrompt; series: Series; versions: number; busy: boolean; onClip: (tool: string, f: File) => void; onError: (m: string) => void; onRefine: (part: keyof PromptParts, value: string) => void }) {
+function PromptCard({ p, series, shot, script, versions, busy, onClip, onError, onRefine }: { p: ShotPrompt; series: Series; shot?: Shot; script: Script | null; versions: number; busy: boolean; onClip: (tool: string, f: File) => void; onError: (m: string) => void; onRefine: (part: keyof PromptParts, value: string) => void }) {
   const [part, setPart] = useState<keyof PromptParts>("action");
   const [value, setValue] = useState(p.parts.action);
   useEffect(() => setValue(p.parts[part]), [part, p]);
@@ -278,7 +278,7 @@ function PromptCard({ p, series, versions, busy, onClip, onError, onRefine }: { 
       <div className="prompt-head">
         <b>Shot {p.shot}</b>
         <span className="muted">{p.duration_sec} s · {who ? who.name : "no bible character"} · {versions} version{versions === 1 ? "" : "s"} made</span>
-        <span className="refs">{p.references.map((r) => <img key={r} src={api.file(series.id, r)} alt={`Reference image ${r}`} title={r} />)}</span>
+        <span className="refs">{p.references.map((r) => <img key={r} className={r.includes("char-") ? "face" : undefined} src={api.file(series.id, r)} alt={`Reference image ${r}`} title={r} />)}</span>
       </div>
       <dl>
         {PROMPT_PART_LABELS.map(([k, label]) => (
@@ -303,7 +303,7 @@ function PromptCard({ p, series, versions, busy, onClip, onError, onRefine }: { 
           </button>
         </div>
       )}
-      <PasteOut p={p} seriesId={series.id} busy={busy} onClip={onClip} onError={onError} />
+      <PasteOut p={p} message={videoMessage(series, p, shot, script, { sheet: real(who?.reference_image), place: real(series.locations.find((l) => l.id === p.location_id)?.backplate) })} seriesId={series.id} busy={busy} onClip={onClip} onError={onError} />
       <details>
         <summary>The prompt as sent</summary>
         <p className="mono">{renderPrompt(p.parts)}</p>
@@ -312,25 +312,26 @@ function PromptCard({ p, series, versions, busy, onClip, onError, onRefine }: { 
   );
 }
 
-/** Film this shot by hand in Meta AI or Gemini: copy, paste there, then add the clip here. */
-function PasteOut({ p, seriesId, busy, onClip, onError }: { p: ShotPrompt; seriesId: string; busy: boolean; onClip: (tool: string, f: File) => void; onError: (m: string) => void }) {
+const real = (file: string | undefined) => !!file && /\.(png|jpe?g|webp)$/i.test(file); // a mock card is not a picture to attach
+
+/** Film this shot by hand in Meta Muse or Gemini: copy, paste there, then add the clip here. */
+function PasteOut({ p, message, seriesId, busy, onClip, onError }: { p: ShotPrompt; message: string; seriesId: string; busy: boolean; onClip: (tool: string, f: File) => void; onError: (m: string) => void }) {
   const [site, setSite] = useState<"meta" | "gemini" | "">("");
   const send = (to: "meta" | "gemini") => {
-    const pictures = p.references.some((r) => !r.endsWith(".svg"));
-    copyText(`Create one vertical 9:16 video, ${p.duration_sec} seconds.${pictures ? " Keep the person and place the same as in the attached images." : ""} ${renderPrompt(p.parts)}`);
+    copyText(message);
     setSite(to);
     api.openSite(to).catch((e: Error) => onError(e.message));
   };
   return (
     <div className="paste">
-      <button className="ghost small" onClick={() => send("meta")}>Copy and open Meta AI</button>
+      <button className="ghost small" onClick={() => send("meta")}>Copy and open Muse</button>
       <button className="ghost small" onClick={() => send("gemini")}>Copy and open Gemini</button>
       {p.references.length > 0 && <button className="linkish" onClick={() => api.openRefs(seriesId).catch((e: Error) => onError(e.message))}>Show reference images</button>}
       <label className={`ghost small button${busy ? " off" : ""}`}>
         Add the finished clip
         <input type="file" accept="video/mp4,video/quicktime,video/webm" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) onClip(site, f); e.target.value = ""; }} />
       </label>
-      {site && <span className="muted">Prompt copied. Paste it in {site === "meta" ? "Meta AI" : "Gemini"}, download the video, then add it here.</span>}
+      {site && <span className="muted">Prompt copied. Paste it in {site === "meta" ? "Muse" : "Gemini"}, download the video, then add it here.</span>}
     </div>
   );
 }

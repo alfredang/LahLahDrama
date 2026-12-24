@@ -3,14 +3,13 @@ import { useEffect, useState } from "react";
 import type { Character, FormatSheet, Location, Series } from "../../shared/types";
 import { slug } from "../../shared/types";
 import { api, type SeriesView } from "../api";
-import { Checks, Field, FilePick, Status, Text, useAction } from "../ui";
+import { resolutionOf, shapeOf } from "../../shared/frame";
+import { Checks, Field, FilePick, ShapeSelect, Status, Text, useAction } from "../ui";
 
 const FORMAT_LABELS: [keyof FormatSheet, string, "n" | "t"][] = [
   ["episode_length_sec", "Episode length (seconds, 45 to 180)", "n"],
   ["episode_count", "Number of episodes (5 to 100)", "n"],
   ["hook_deadline_sec", "Hook on screen by second", "n"],
-  ["aspect_ratio", "Aspect ratio", "t"],
-  ["resolution", "Resolution", "t"],
   ["release_cadence", "Release pattern and time", "t"],
   ["platforms", "Platforms", "t"],
   ["caption_style", "Caption style", "t"],
@@ -71,6 +70,12 @@ export function BibleView({ view, onSaved }: { view: SeriesView; onSaved: (v: Se
           <Field label="Client or channel">
             <Text value={s.client} onChange={(v) => up({ client: v })} />
           </Field>
+          <Field label="Genre" hint="e.g. workplace drama, family secret, revenge, romance">
+            <Text value={s.genre ?? ""} onChange={(v) => up({ genre: v })} />
+          </Field>
+          <Field label="Shape" hint="Prompts and pictures you make from now on use this shape. Clips you already have keep theirs.">
+            <ShapeSelect value={s.format.aspect_ratio} onChange={(v) => up({ format: { ...s.format, aspect_ratio: v, resolution: resolutionOf(shapeOf(v)) } })} />
+          </Field>
           <Field label={`Logline (${words} of 35 words)`} hint="When [event], a [flawed lead] must [goal] before [deadline], or [what is lost]." wide>
             <Text rows={2} value={s.logline.text} onChange={(v) => up({ logline: { ...s.logline, text: v } })} />
           </Field>
@@ -104,7 +109,7 @@ export function BibleView({ view, onSaved }: { view: SeriesView; onSaved: (v: Se
           {s.characters.map((c, i) => (
             <div className="char" key={i}>
               <div className="char-top">
-                {c.reference_image ? <img src={api.file(s.id, c.reference_image)} alt={`Character sheet for ${c.name}`} /> : <div className="no-ref">No character sheet yet. Make one in an episode's Generate step.</div>}
+                {c.reference_image ? <img className="face" src={api.file(s.id, c.reference_image)} alt={`Character sheet for ${c.name}`} /> : <div className="no-ref">No character sheet yet. Make one in an episode's Generate step.</div>}
                 <div className="form">
                   <Field label="Name">
                     <Text value={c.name} onChange={(v) => upChar(i, { name: v })} />

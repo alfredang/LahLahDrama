@@ -1,5 +1,6 @@
 // Small shared pieces: an editable table, a rule-check list, form fields, and the busy/error wrapper.
 import { useRef, useState, type ReactNode } from "react";
+import { SHAPES, shapeOf } from "../shared/frame";
 import type { CheckResult } from "../shared/types";
 
 export interface Col<T> {
@@ -124,6 +125,13 @@ export function Field({ label, hint, children, wide }: { label: string; hint?: s
 }
 export const Text = ({ value, onChange, rows, placeholder }: { value: string; onChange: (v: string) => void; rows?: number; placeholder?: string }) =>
   rows ? <textarea rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} /> : <input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />;
+
+/** The shape of the picture. Vertical is first and the default. */
+export const ShapeSelect = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
+  <select value={shapeOf(value).id} onChange={(e) => onChange(e.target.value)}>
+    {SHAPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+  </select>
+);
 
 /** Run an async action with a busy flag and a visible error. */
 export function useAction() {

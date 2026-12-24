@@ -74,10 +74,14 @@ describe("season arc", () => {
 
 describe("format sheet and bible", () => {
   it("passes the course's format sheet", () => expect(failed(R.checkFormat(series.format))).toEqual([]));
-  it("fails a 16:9 series and a 300-second episode", () => {
-    const f = failed(R.checkFormat({ ...series.format, aspect_ratio: "16:9", episode_length_sec: 300 }));
-    expect(f).toContain("aspect_ratio is 9:16");
+  it("fails a shape no video tool makes and a 300-second episode", () => {
+    const f = failed(R.checkFormat({ ...series.format, aspect_ratio: "3:1", episode_length_sec: 300 }));
+    expect(f).toContain("aspect_ratio is 9:16, 16:9, 1:1 or 4:5");
     expect(f).toContain("episode_length_sec is 45 to 180");
+  });
+  it("accepts a landscape series, with a matching resolution", () => {
+    expect(failed(R.checkFormat({ ...series.format, aspect_ratio: "16:9", resolution: "1920x1080" }))).toEqual([]);
+    expect(failed(R.checkFormat({ ...series.format, aspect_ratio: "16:9" }))).toEqual(["resolution is 1920x1080"]);
   });
   it("passes the course's bible and fails a 36-word logline", () => {
     expect(failed(R.checkBible(series.logline, series.characters))).toEqual([]);

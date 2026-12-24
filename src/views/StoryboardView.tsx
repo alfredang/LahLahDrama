@@ -1,5 +1,6 @@
-// The storyboard: one 9:16 panel per shot, written by the chosen writer and drawn by the image tool.
+// The storyboard: one panel per shot, grouped by scene, written by the chosen writer and drawn by the image tool.
 import { useEffect, useState } from "react";
+import { isCard, onScreenText, scenesOf, spokenIn } from "../../shared/scenes";
 import type { Series } from "../../shared/types";
 import { epDir } from "../../shared/types";
 import { api, type EpisodeView } from "../api";
@@ -44,25 +45,36 @@ export function StoryboardView({ series, n, writerLabel, onChanged }: { series: 
       <Status a={a} />
       <Status a={batch.a} />
       {!ep.shots.length && <p className="empty card">This episode has no shot list yet. Write it under Shots, or use “Draft the whole episode”.</p>}
-      <ol className="board">
-        {ep.shots.map((s) => {
-          const panel = ep.storyboard.find((p) => p.shot === s.shot);
-          const src = image(s.shot);
-          return (
-            <li key={s.shot} className="panel-card">
-              <div className="frame">
-                {src ? <img src={src} alt={`Shot ${s.shot} frame`} /> : <span className="no-frame"><b>{s.framing}</b>{s.subject}</span>}
-                <span className="badge">{s.shot}</span>
-                <span className="dur">{s.start_sec}–{s.end_sec}s</span>
-              </div>
-              <p><b>{s.framing}</b> {panel?.composition ?? `${s.subject}: ${s.action}`}</p>
-              {panel && <p className="muted">{panel.camera} · {panel.mood}</p>}
-              <p className="muted">{s.coverage} · {s.sound}</p>
-              {panel && <button className="linkish" disabled={busy} onClick={() => batch.ask("board", [`board-${s.shot}`])}>{panel.image ? "Draw again" : "Draw this frame"}</button>}
-            </li>
-          );
-        })}
-      </ol>
+      {scenesOf(ep.shots, series.locations).map((sc) => (
+        <section key={sc.scene}>
+          <div className="scene-head">
+            <h3>Scene {sc.scene}: {sc.location?.name}</h3>
+            <span className="muted">{sc.start_sec} to {sc.end_sec} s · {sc.location?.lighting}</span>
+          </div>
+          <ol className="board">
+            {sc.shots.map((s) => {
+              const panel = ep.storyboard.find((p) => p.shot === s.shot);
+              const src = image(s.shot);
+              const words = onScreenText(ep.script, s);
+              return (
+                <li key={s.shot} className="panel-card">
+                  <div className="frame">
+                    {src ? <img src={src} alt={`Shot ${s.shot} frame`} /> : <span className="no-frame"><b>{words || s.framing}</b>{words ? "Typed in the editor" : s.subject}</span>}
+                    <span className="badge">{s.shot}</span>
+                    <span className="dur">{s.start_sec}–{s.end_sec}s</span>
+                  </div>
+                  <p><b>{s.framing}</b> {panel?.composition ?? `${s.subject}: ${s.action}`}</p>
+                  {spokenIn(ep.script, s).map((l) => <p key={l.time_sec} className="said"><b>{l.speaker}</b> {l.text}</p>)}
+                  {src && words && <p className="muted">On screen: {words}</p>}
+                  {panel && <p className="muted">{panel.camera} · {panel.mood}</p>}
+                  <p className="muted">{s.coverage} · {s.sound}</p>
+                  {panel && !isCard(s) && <button className="linkish" disabled={busy} onClick={() => batch.ask("board", [`board-${s.shot}`])}>{panel.image ? "Draw again" : "Draw this frame"}</button>}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ))}
       {batch.dialog}
     </div>
   );

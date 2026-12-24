@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { shapeOf } from "../../../shared/frame";
 import { run, toolVersion } from "../../run";
 import type { MediaJob, MediaProvider, MediaResult } from "../types";
 
@@ -27,7 +28,7 @@ export const codexImage: MediaProvider = {
         });
       // -i takes several values, so each one is followed by another flag before the "-" for stdin.
       const args = ["exec", ...refs.flatMap((r) => ["-i", r]), "--skip-git-repo-check", "--ephemeral", "--sandbox", "workspace-write", "--color", "never", "-"];
-      const prompt = `Use your image generation tool to create exactly ONE vertical ${job.aspect} image. Then copy the generated PNG into the current directory as out.png. Reply with only: done.\n\nThe image: ${job.prompt}`;
+      const prompt = `Use your image generation tool to create exactly ONE ${shapeOf(job.aspect).words} image. Then copy the generated PNG into the current directory as out.png. Reply with only: done.\n\nThe image: ${job.prompt}`;
       const r = await run("codex", args, { input: prompt, cwd: dir, timeoutMs: 600_000 });
       if (r.missing) throw new Error("Codex CLI is not installed.");
       const made = path.join(dir, "out.png");

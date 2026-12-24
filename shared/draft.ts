@@ -7,7 +7,7 @@ import { LINE_WORD_LIMIT, MAX_SHOT_SEC, forceEditorForText, shotCountRange, word
 import type { ArcEpisode, Beat, Coverage, Script, ScriptLine, Series, Shot } from "./types";
 
 export const WRITER_SYSTEM =
-  "You are the staff writer on a vertical micro drama series made with AI video tools. " +
+  "You are the staff writer on a micro drama series made with AI video tools. " +
   "You write tight, concrete, filmable material: pictures first, few words, one idea per line. " +
   "Every person, shop and brand is fictional. Reply with JSON only, no prose and no code fence.";
 

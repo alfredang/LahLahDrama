@@ -42,7 +42,7 @@ export interface Character {
   first_line: string;
   aliases: string[]; // extra words that mean this character in a shot row, e.g. "silver watch"
   reference_image: string; // path relative to the series folder, "" until generated
-  reference_set?: ReferenceView[]; // extra views of the same person
+  reference_set?: ReferenceView[]; // extra views of the same person, on top of the three-panel sheet
   voice: { direction: string; higgsfield_voice_id?: string; higgsfield_voice_type?: string; higgsfield_variant?: string };
 }
 
@@ -80,6 +80,7 @@ export interface Series {
   id: string; // folder name
   title: string;
   client: string;
+  genre?: string; // "workplace drama, hidden identity"
   brief: string;
   fictional_note: string;
   logline: Logline;

@@ -6,18 +6,39 @@ Lahlah Drama is a small app that runs on your own computer and takes a vertical 
 
 It is the companion tool for the two-day course **Create Micro Drama with AI** (TGS-2026066846, Tertiary Infotech Academy). It uses the course's words and the course's rules: the four-part logline, want / obstacle / flaw, hook / turn / cliffhanger, stakes that never fall, coverage = generate / imply / editor, the five-part prompt, and the Prompt Log.
 
-![The six tabs, the AI assistant and the character reference set of the lead in The Kueh Heiress](screenshot.png)
+![The six tabs, the AI assistant and the character reference set of the lead in The Last Cup](screenshot.png)
 
-It opens with a sample series, **The Kueh Heiress** for Ondeh Days (a fictional kueh shop in Joo Chiat): the six-episode arc and the Episode 1 beat sheet, script and shot list from the course.
+It opens with two sample series:
+
+- **The Kueh Heiress** for Ondeh Days (a fictional kueh shop in Joo Chiat): the six-episode arc and the Episode 1 beat sheet, script and shot list from the course.
+- **The Last Cup**, a workplace drama about a job interview for a Sales Director. All six episodes are finished on paper: scenes, script, shots, storyboard and prompts, with the character sheets, places and storyboard frames already drawn. Take it straight to step 1 below.
+
+## From story to published video
+
+**Lahlah Drama → Meta Muse → LahLah Video → YouTube, TikTok or Instagram.** Press **Export** for the five steps, for one episode or the whole series.
+
+![Make the video: check the pictures, film in Meta Muse, add the clips, edit in LahLah Video, publish](screenshot-export.png)
+
+1. **Check the storyboard and pictures.** The page says what is still missing.
+2. **Film the shots in Meta Muse.** **Save the Muse ZIP** puts one file in your Downloads folder: the storyboard as a web page and a CSV, every character sheet, place and frame, and one ready prompt per clip with the pictures to attach. Unzip it and start with `START-HERE.txt`.
+3. **Add the finished clips.** Save each clip under the name in its prompt (`ep01-shot-02.mp4`) and choose them all at once. A clip with another name asks you which shot it is.
+4. **Edit in LahLah Video.** One button opens the episode, or all episodes on one timeline, with captions and typed cards in place. A shot with no clip yet shows its storyboard frame. If LahLah Video holds unsaved work, you are asked before it is replaced.
+5. **Publish** from LahLah Video's own share menu, with each platform's AI label on.
+
+**Download everything**, under the steps, saves the whole series as one ZIP for ChatGPT or your own archive.
+
+Muse has no public way in for another app, so step 2 is done by hand. The pack was checked as a file; it has not been run through a Muse account.
 
 ## What you can do
 
 - **Generate a series from one idea.** Press **Generate series**, type a rough storyline and choose how many episodes. The app writes the characters, episodes, scenes, scripts, shots, storyboard and prompts, then makes the video. You can stop and resume it.
 - **Work in six tabs**: Episodes, Storyboard, Character Sets, Scripts, Shots, Prompts.
 - **Ask Claude Code or Codex** in the left panel to change anything in the series. Undo takes the last change back.
-- **Make the video your way**: Higgsfield (by its CLI or its MCP server), or copy a prompt into Meta AI or Gemini and add the finished clip back to its shot.
+- **Choose the shape.** Vertical 9:16 is the default. Landscape 16:9, square 1:1 and portrait 4:5 are there when you make a series, and under **Series bible** later. Prompts, frames, clips and the edit all follow it.
+- **Keep one face per person.** Each character has one sheet: front, back and face, side by side on plain grey, next to the name and the look.
+- **Make the video your way**: Meta Muse with the ZIP above, Higgsfield (by its CLI or its MCP server), or copy one prompt into Muse or Gemini and add the finished clip back to its shot.
 
-![Generate a series: a rough storyline, the number of episodes, the writer and the video tool](screenshot-generate.png)
+![Generate a series: a rough storyline, the number of episodes, the writer, the shape and the video tool](screenshot-generate.png)
 
 ## Run it as a Mac app
 
@@ -46,7 +67,7 @@ Open <http://localhost:4747>. The series live in `workspace/` beside `package.js
 | Command | What it does |
 |---|---|
 | `npm start` | Runs the app on `http://localhost:4747` (set `PORT` to change it). |
-| `npm test` | 71 tests: the validation rules, prompts, continuity, CSV formats and the mock pipeline end to end. |
+| `npm test` | 87 tests: the validation rules, prompts, continuity, CSV formats, the mock pipeline, the ZIP packs and the LahLah Video hand-off. |
 | `npm run demo` | Runs the whole mock pipeline for Episode 1 of the sample in the terminal. `npm run demo 2` does Episode 2. |
 | `npm run build` then `npm run serve` | Builds the browser app once and serves it without the live-reload layer. |
 | `npm run typecheck` | TypeScript check. |
@@ -59,14 +80,14 @@ One series, many episodes. Each episode goes through six steps, and every step i
 
 | Step | What you get | The rules it checks |
 |---|---|---|
-| **Series bible** | Logline in four parts, characters (want, obstacle, flaw, look, identity words), locations with backplates, format sheet | 35-word logline, three characters, 9:16, 1080x1920, 45 to 180 seconds, 5 to 100 episodes |
+| **Series bible** | Logline in four parts, characters (want, obstacle, flaw, look, identity words), locations with backplates, format sheet | 35-word logline, three characters, one of four shapes with the matching resolution, 45 to 180 seconds, 5 to 100 episodes |
 | **Season planner** | One row per episode: title, hook, turn, cliffhanger, stakes 1 to 5, open question | Stakes never fall. No repeated cliffhanger. No fake-out (dream, prank, joke). Every episode ends on a question. The last episode pays off the series question |
 | **1 Beats** | Five timed beats | Hook by second 3, no gaps, turn in the first half |
 | **2 Script** | Timed lines: VO, dialogue, SFX, end card | 90 spoken words per 60 seconds, 12 words a line |
 | **3 Shots** | The shot list with a coverage decision per shot | One character and one action per shot, 10 seconds at most, readable text forced to coverage = editor |
 | **4 Prompts** | A five-part prompt per generate shot: SHOT TYPE / SUBJECT / ACTION / LIGHTING / STYLE, plus AUDIO and AVOID | The character's identity words go in word for word, and the character sheet and backplate are attached, every time |
 | **5 Generate and log** | Character sheets, backplates, clips, voice lines, and the Prompt Log | You see the cost and confirm first. Every result is judged against the script. One change per version. One accepted version per shot. A disclosure row |
-| **6 Edit list and export** | The edit decision list and an export pack | Every cut has a reason, one continuity fix logged, captions in the safe zone, 1080x1920 MP4 |
+| **6 Edit list and export** | The edit decision list and an export pack | Every cut has a reason, one continuity fix logged, captions in the safe zone, an MP4 in the shape of the series |
 
 ### Continuity for a long series
 
@@ -83,7 +104,7 @@ Every writing step for episode N is sent this "story so far" for episodes 1 to N
 
 `workspace/<series>/episodes/epNN/export/` holds:
 
-- `clips/shot-01.mp4 ...` the accepted version of every generated shot
+- `clips/shot-01.mp4 ...` the accepted version of every generated shot; `still-*` and `card-*` hold the place of shots you make in the editor
 - `audio/voice-*.wav` the voice lines
 - `lahlah-edit.json` the hand-off file LahLah Video opens (**File > Open edit...**, schema `lahlah-edit/1`)
 - `edit-decision-list.csv`, `shot-list.csv`, `beat-sheet.csv`, `script.txt`, `prompt-log.csv` in the course's formats
@@ -127,9 +148,9 @@ Pick one provider per step in **Providers and safeguards**. Nothing is required:
 | Writing | **Claude API** | Official `@anthropic-ai/sdk`, model `claude-opus-5-5`, needs `ANTHROPIC_API_KEY` | Written to the current SDK reference. **No live call made** |
 | Writing | **OpenAI API** | `POST /v1/responses`, needs `OPENAI_API_KEY` and `OPENAI_MODEL` | **Unverified**: no model id checked, no live call made |
 | Image, video, voice | **Mock media** | SVG stills, ffmpeg clips with the shot number and safe-zone bands, WAV tones | **Tested end to end** |
-| Image | **Codex** | The image tool built into `codex exec`. About a minute a picture, on your ChatGPT plan | **Run live**: one character sheet |
+| Image | **Codex** | The image tool built into `codex exec`. About a minute a picture, on your ChatGPT plan | **Run live**: every picture in The Last Cup |
 | Video | **Higgsfield MCP** | Claude Code calls `https://mcp.higgsfield.ai/mcp`. Connect it once in **Providers and safeguards**. Quotes come from the Higgsfield CLI | Quotes checked. **No job run** |
-| Video | **Meta AI or Gemini, by hand** | **Copy and open** on a prompt, then **Add the finished clip** | The app cannot see their cost or limits |
+| Video | **Meta Muse or Gemini, by hand** | The Muse ZIP, or **Copy and open** on a prompt, then add the finished clips | The app cannot see their cost or limits |
 | Video | **Seedance 2.5 on Higgsfield** | Higgsfield CLI: `higgsfield generate create seedance_2_5 --prompt ... --aspect_ratio 9:16 --duration N --resolution 720p --mode omni_reference --image-references <sheet> <backplate> --wait --json` | Model id, params and cost quotes **checked** with read-only commands. **No job run**: see below |
 | Image | **Higgsfield image** | Higgsfield CLI, `gpt_image_2_6` by default | Model id and cost quote checked. **No job run** |
 | Voice | **Higgsfield voice** | Higgsfield CLI, `text2speech_v2`; needs a voice id per character from `higgsfield voices list` | **Unverified**: not run |
@@ -172,6 +193,7 @@ This is the same route LahLah Video uses: Higgsfield is reached with the learner
 - The direct Seedance API is a stub.
 - The mock writer writes scaffolding, not story. Its arc rows are marked `DRAFT:` and are there to be rewritten.
 - There is no in-app video editor. The rough cut is a preview; finish in LahLah Video or CapCut.
+- A clip that is shorter than its shot leaves the captions after it early. Ask Muse for the length in the prompt.
 - Voice lines are one file per speaker per episode, not one per line.
 - Windows: the code avoids POSIX-only calls, but it has only been run on macOS.
 
@@ -184,10 +206,16 @@ shared/     pure logic used by the server, the browser and the tests
   draft.ts        briefs for the writing agents, and the deterministic drafts
   prompt.ts       the five-part prompt builder and the one-change rule
   continuity.ts   story so far, facts, open questions, character states
+  frame.ts        the four picture shapes
+  scenes.ts       scenes, spoken lines and on-screen text, read from the shot list
+  clipName.ts     ep01-shot-02.mp4, both ways
   courseCsv.ts    the course's CSV and script formats, both ways
 server/     the local server (Node, no framework)
   autopilot.ts  agent.ts  studio.ts   the series generator, the AI panel, storyboard and character sets
-  main.ts  api.ts  workspace.ts  pipeline.ts  exportPack.ts  sample.ts  env.ts  run.ts  cli.ts
+  main.ts  api.ts  workspace.ts  pipeline.ts  exportPack.ts  env.ts  run.ts  cli.ts
+  sample.ts  sampleInterview.ts       the two sample series (pictures in public/samples/)
+  musePack.ts  assetPack.ts  pack.ts  the Muse ZIP, the everything ZIP, and the ZIP writer
+  lahlahVideo.ts                      opens an edit in LahLah Video on this computer
   providers/      one interface, one file per provider
 src/        the browser app (React + Vite)
 src-tauri/  the desktop shell (Tauri): starts the server and shows it in a window

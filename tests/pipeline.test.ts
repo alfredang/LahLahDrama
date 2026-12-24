@@ -124,7 +124,7 @@ describe("mock pipeline, Episode 2", () => {
     const handoff = JSON.parse(read("lahlah-edit.json"));
     expect(handoff.schema).toBe("lahlah-edit/1");
     expect(handoff.aspect).toBe("9:16");
-    expect(handoff.clips.length).toBe(W.loadEpisode(id, n).shots.filter((s) => s.coverage === "generate").length);
+    expect([...new Set(handoff.clips.map((c: { shot: number }) => c.shot))]).toEqual(W.loadEpisode(id, n).shots.map((s) => s.shot)); // a still stands in for every shot made in the editor
     for (const c of handoff.clips) expect(fs.existsSync(path.join(pack.dir, c.src)), c.src).toBe(true);
     expect(read("shot-list.csv").split("\n")[0]).toBe("shot,start_sec,end_sec,framing,subject,action,location,sound,coverage"); // the course's columns
     expect(W.loadSeason(id).episodes[1].status).toBe("cut");
