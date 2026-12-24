@@ -6,7 +6,7 @@ Lahlah Drama is a small app that runs on your own computer and takes a vertical 
 
 It is the companion tool for the two-day course **Create Micro Drama with AI** (TGS-2026066846, Tertiary Infotech Academy). It uses the course's words and the course's rules: the four-part logline, want / obstacle / flaw, hook / turn / cliffhanger, stakes that never fall, coverage = generate / imply / editor, the five-part prompt, and the Prompt Log.
 
-![The six tabs, the AI assistant and the character reference set of the lead in The Kueh Heiress](docs/screenshot.png)
+![The six tabs, the AI assistant and the character reference set of the lead in The Kueh Heiress](screenshot.png)
 
 It opens with a sample series, **The Kueh Heiress** for Ondeh Days (a fictional kueh shop in Joo Chiat): the six-episode arc and the Episode 1 beat sheet, script and shot list from the course.
 
@@ -17,7 +17,7 @@ It opens with a sample series, **The Kueh Heiress** for Ondeh Days (a fictional 
 - **Ask Claude Code or Codex** in the left panel to change anything in the series. Undo takes the last change back.
 - **Make the video your way**: Higgsfield (by its CLI or its MCP server), or copy a prompt into Meta AI or Gemini and add the finished clip back to its shot.
 
-![Generate a series: a rough storyline, the number of episodes, the writer and the video tool](docs/screenshot-generate.png)
+![Generate a series: a rough storyline, the number of episodes, the writer and the video tool](screenshot-generate.png)
 
 ## Run it as a Mac app
 
@@ -192,7 +192,6 @@ server/     the local server (Node, no framework)
 src/        the browser app (React + Vite)
 src-tauri/  the desktop shell (Tauri): starts the server and shows it in a window
 tests/      vitest
-docs/       screenshots
 ```
 
 To add a provider, write one file in `server/providers/` that implements `WritingProvider` or `MediaProvider`, and add it to `registry.ts`.

@@ -30,3 +30,19 @@ Thumbs.db
 src-tauri/target/
 src-tauri/binaries/
 src-tauri/gen/
+
+# local documents, kept off GitHub (the README images are at the project root)
+/docs/
+
+# video files: never pushed to GitHub
+*.mp4
+*.mov
+*.m4v
+*.webm
+*.avi
+*.mkv
+*.mpg
+*.mpeg
+*.wmv
+*.flv
+*.3gp

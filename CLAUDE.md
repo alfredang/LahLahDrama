@@ -63,5 +63,5 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
 - Seedance 2.5 on Higgsfield takes a minimum of 4 seconds; a 3-second hook is generated at 4 and trimmed.
 - Higgsfield references must be PNG, JPG or WebP. Mock character sheets are SVG and are skipped.
 - `higgsfield generate create --wait --json` output shape is unknown; `mediaUrls()` searches the reply for a media link.
-- The Playwright tool saves screenshots under the session's own folder, not here. Copy them into `docs/`.
+- The Playwright tool saves screenshots under the session's own folder, not here. Copy the README ones to the project root. `docs/` and video files are git-ignored.
 - No ffmpeg: mock clips become SVG stills and there is no `rough-cut.mp4`. Local ffmpeg has no `drawtext`, so the mock clip draws its shot number with `drawbox`.
