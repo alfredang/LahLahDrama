@@ -1,5 +1,6 @@
 // The storyboard: one panel per shot, grouped by scene, written by the chosen writer and drawn by the image tool.
 import { useEffect, useState } from "react";
+import { FRAMING_WORDS, HOW_WORDS } from "../../shared/plain";
 import { isCard, onScreenText, scenesOf, spokenIn } from "../../shared/scenes";
 import type { Series } from "../../shared/types";
 import { epDir } from "../../shared/types";
@@ -59,15 +60,15 @@ export function StoryboardView({ series, n, writerLabel, onChanged }: { series: 
               return (
                 <li key={s.shot} className="panel-card">
                   <div className="frame">
-                    {src ? <img src={src} alt={`Shot ${s.shot} frame`} /> : <span className="no-frame"><b>{words || s.framing}</b>{words ? "Typed in the editor" : s.subject}</span>}
+                    {src ? <img src={src} alt={`Shot ${s.shot} frame`} /> : <span className="no-frame"><b>{words || FRAMING_WORDS[s.framing] || s.framing}</b>{words ? "Typed in the editor" : s.subject}</span>}
                     <span className="badge">{s.shot}</span>
                     <span className="dur">{s.start_sec}–{s.end_sec}s</span>
                   </div>
-                  <p><b>{s.framing}</b> {panel?.composition ?? `${s.subject}: ${s.action}`}</p>
+                  <p><b>{FRAMING_WORDS[s.framing] ?? s.framing}</b> {panel?.composition ?? `${s.subject}: ${s.action}`}</p>
                   {spokenIn(ep.script, s).map((l) => <p key={l.time_sec} className="said"><b>{l.speaker}</b> {l.text}</p>)}
                   {src && words && <p className="muted">On screen: {words}</p>}
                   {panel && <p className="muted">{panel.camera} · {panel.mood}</p>}
-                  <p className="muted">{s.coverage} · {s.sound}</p>
+                  <p className="muted">{HOW_WORDS[s.coverage] ?? s.coverage} · {s.sound}</p>
                   {panel && !isCard(s) && <button className="linkish" disabled={busy} onClick={() => batch.ask("board", [`board-${s.shot}`])}>{panel.image ? "Draw again" : "Draw this frame"}</button>}
                 </li>
               );

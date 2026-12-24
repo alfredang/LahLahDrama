@@ -5,12 +5,12 @@ import { api, type AppState, type SeriesView } from "../api";
 import { Status, useAction } from "../ui";
 
 const STEPS: [keyof StepProviders, ProviderInfo["kind"], string, string][] = [
-  ["writing", "writing", "Writing", "Season arc, beat sheet, script and shot list"],
-  ["image", "image", "Images", "Character sheets and backplates"],
-  ["video", "video", "Video", "Every shot with coverage = generate"],
+  ["writing", "writing", "Writing", "Episode plan, outline, script and shots"],
+  ["image", "image", "Images", "Characters and places"],
+  ["video", "video", "Video", "Every shot you film with AI"],
   ["voice", "voice", "Voice", "Voice-over and dialogue lines"],
 ];
-const STATUS_LABEL = { verified: "tested here", unverified: "built, not yet run on a live job", stub: "not built yet" } as const;
+const STATUS_LABEL = { verified: "tested here", unverified: "built, not tried yet", stub: "not built yet" } as const;
 
 export function SettingsView({ state, view, onSaved, onState }: { state: AppState; view: SeriesView; onSaved: (v: SeriesView) => void; onState: () => void }) {
   const [p, setP] = useState<StepProviders>(view.series.providers);
@@ -25,8 +25,8 @@ export function SettingsView({ state, view, onSaved, onState }: { state: AppStat
     <div className="view">
       <header className="view-head">
         <div>
-          <h2>Providers and safeguards</h2>
-          <p className="muted">Pick one provider per step for “{series.title}”. The mock providers run the whole pipeline with no key and no credits.</p>
+          <h2>AI tools and spending</h2>
+          <p className="muted">Choose the tool for each step of “{series.title}”. The practice tools are free: they fill every step with sample text and placeholder pictures.</p>
         </div>
         <div className="actions">
           <button
@@ -83,21 +83,21 @@ export function SettingsView({ state, view, onSaved, onState }: { state: AppStat
       </section>
 
       <section className="card">
-        <h3>Spending safeguards</h3>
+        <h3>Spending limits</h3>
         <label className="check">
           <input type="checkbox" checked={s.allow_paid} onChange={(e) => setS({ ...s, allow_paid: e.target.checked })} />
           <span>
-            <b>Allow paid generation.</b> Off by default. While it is off, a paid image, video or voice provider is not contacted at all. When it is on, you still see the cost and confirm every batch.
+            <b>Allow paid tools.</b> Off by default. While it is off, nothing can cost credits. When it is on, you still see the cost and confirm each time.
           </span>
         </label>
-        {paidChosen && !s.allow_paid && <p className="callout small">You picked a paid media provider, but paid generation is off. Generation will stop at the cost check until you switch it on.</p>}
+        {paidChosen && !s.allow_paid && <p className="callout small">You chose a paid tool, but paid tools are off. Filming stops at the cost check until you switch them on.</p>}
         <div className="form two tight" style={{ maxWidth: "34rem" }}>
           <label className="field">
-            <span className="label">Most jobs in one run</span>
+            <span className="label">Most items in one go</span>
             <input type="number" min={1} max={100} value={s.max_jobs_per_run} onChange={(e) => setS({ ...s, max_jobs_per_run: Number(e.target.value) })} />
           </label>
           <label className="field">
-            <span className="label">Most credits in one run</span>
+            <span className="label">Most credits in one go</span>
             <input type="number" min={0} value={s.max_credits_per_run} onChange={(e) => setS({ ...s, max_credits_per_run: Number(e.target.value) })} />
           </label>
         </div>
@@ -110,7 +110,7 @@ export function SettingsView({ state, view, onSaved, onState }: { state: AppStat
           <li><b>Claude Code</b> {state.tools.claude ?? "not found"}</li>
           <li><b>Codex CLI</b> {state.tools.codex ?? "not found"}</li>
           <li><b>Higgsfield CLI</b> {state.tools.higgsfield ?? "not found"}</li>
-          <li><b>ffmpeg</b> {state.tools.ffmpeg ? "found: mock clips and rough cuts are real MP4 files" : "not found: mock clips are still images and there is no rough-cut.mp4"}</li>
+          <li><b>ffmpeg</b> {state.tools.ffmpeg ? "found: practice clips and the preview video are real MP4 files" : "not found: practice clips are still pictures and there is no preview video"}</li>
           <li><b>API keys</b> read from your environment or from the .env file beside package.json. LahLah Drama never writes a key into a series folder, a log or this page.</li>
           <li><b>Series folder</b> <code>{state.home}</code></li>
         </ul>

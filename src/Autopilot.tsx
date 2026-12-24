@@ -35,7 +35,7 @@ export function GenerateDialog({ providers, onClose, onStarted }: { providers: P
               <option value="none">No video yet, write everything first</option>
               <option value="higgsfield-mcp">Higgsfield MCP{mcp ? "" : " (sign in needed)"}</option>
               <option value="seedance-2.5" disabled={!has("video", "seedance-2.5")}>Higgsfield CLI</option>
-              <option value="paste">I'll make the clips in Meta Muse</option>
+              <option value="paste">I'll make the clips in Meta Muse or ChatGPT (no credits)</option>
               <option value="mock">Placeholder clips (free, for a timing check)</option>
             </select>
           </label>

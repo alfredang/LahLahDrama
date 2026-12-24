@@ -6,10 +6,10 @@ export const MOCK_WRITER_REPLY = "__LAHLAH_MOCK_WRITER__";
 
 export const mockWriter: WritingProvider = {
   id: "mock",
-  label: "Mock writer (no AI, no cost)",
+  label: "Practice writer (no AI, no cost)",
   paid: false,
   status: "verified",
-  note: "Fills each step with a rule-passing draft built from your bible. Rewrite it by hand or switch to a real writer.",
+  note: "Fills each step with a sample draft built from your story. Rewrite it yourself, or choose Claude Code or Codex.",
   available: async () => true,
   write: async () => MOCK_WRITER_REPLY,
 };

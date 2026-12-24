@@ -58,13 +58,15 @@ jobs:
           codesign --verify --deep --strict "/Applications/LahLah Drama.app"
           open "/Applications/LahLah Drama.app"
           for i in $(seq 1 60); do
-            port=$(lsof -nP -iTCP -sTCP:LISTEN | awk '/^lahlah-se/ {sub(/.*:/, "", $9); print $9; exit}')
+            port=$(lsof -nP -iTCP -sTCP:LISTEN | awk '/^lahlah-se/ {sub(/.*:/, "", $9); if (!n++) print $9}' || true) # lsof fails when nothing listens yet
             [ -n "$port" ] && break
             sleep 1
           done
           [ -n "$port" ] || { echo "The app did not start."; exit 1; }
-          curl -fsS "http://127.0.0.1:$port/" | grep -q "<title>LahLah Drama</title>"
-          curl -fsS "http://127.0.0.1:$port/api/state" | grep -q "the-last-cup"
+          curl -fsS -o /tmp/page.html "http://127.0.0.1:$port/"
+          grep -q "<title>LahLah Drama</title>" /tmp/page.html || { echo "Wrong page."; exit 1; }
+          curl -fsS -o /tmp/state.json "http://127.0.0.1:$port/api/state"
+          grep -q "the-last-cup" /tmp/state.json || { echo "The sample series is missing."; exit 1; }
           curl -fsS -o /dev/null "http://127.0.0.1:$port/samples/the-last-cup/bg-lobby.jpg"
           sleep 5
           pgrep -f "LahLah Drama.app/Contents/MacOS/lahlah-drama"

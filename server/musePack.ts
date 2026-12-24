@@ -9,6 +9,7 @@ import { toCsv } from "../shared/csv";
 import { clipName, readClipName } from "../shared/clipName";
 import { shapeOf } from "../shared/frame";
 import { MIN_CLIP_SEC, videoMessage } from "../shared/prompt";
+import { HOW_WORDS } from "../shared/plain";
 import { fmtTime } from "../shared/rules";
 import { isCard, onScreenText, scenesOf, spokenIn } from "../shared/scenes";
 import type { Episode, Series } from "../shared/types";
@@ -21,7 +22,7 @@ import * as W from "./workspace";
 export function missingFor(ep: Episode): string[] {
   const filmed = ep.shots.filter((s) => s.coverage === "generate");
   return [
-    !ep.beats.length && "beat sheet",
+    !ep.beats.length && "outline",
     !ep.script && "script",
     !ep.shots.length && "shot list",
     !ep.storyboard.length && "storyboard",
@@ -110,7 +111,7 @@ export function musePack(id: string, episodes: number[]): { file: string; files:
   }
 
   text("clips.json", JSON.stringify({ series: series.title, aspect: shape.id, clips: jobs }, null, 2) + "\n");
-  text("series-bible.txt", bibleText(series));
+  text("story-and-characters.txt", bibleText(series));
   text("AI-DISCLOSURE.txt", ready.map((ep) => disclosureText(series, ep.n, [...new Set(["Meta Muse", ...ep.log.map((r) => r.tool).filter(Boolean)])])).join("\n\n"));
   const range = ready.length === 1 ? `episode ${ready[0].n}` : `episodes ${ready.map((e) => e.n).join(", ")}`;
   text("START-HERE.txt", startHere(series, range, clips, jobs[0]?.save_as as string, shape.id));
@@ -156,7 +157,8 @@ GOOD TO KNOW
 WHAT IS IN HERE
 characters/   one sheet per person: front, back, face
 locations/    one picture per place, with nobody in it
-epNN/         storyboard.html (open it in a browser), storyboard.csv, frames, prompts, script, shot list, beats
+epNN/         storyboard.html (open it in a browser), storyboard.csv, frames, prompts, script, shot list, outline
+story-and-characters.txt    who is who, the places and the look
 clips.json    the same clip list for a program to read
 `;
 
@@ -166,14 +168,14 @@ Genre: ${s.genre || "drama"}
 Shape: ${shapeOf(s.format.aspect_ratio).label}, ${s.format.resolution}. ${s.format.episode_count} episodes of ${s.format.episode_length_sec} seconds.
 ${s.fictional_note}
 
-LOGLINE
+THE STORY IN ONE SENTENCE
 ${s.logline.text}
 Series question: ${s.series_question}
 
 CHARACTERS
-${s.characters.map((c) => `${c.name} (${c.role})\n  Look: ${c.look}\n  Always: ${c.identity.join(", ")}\n  Wants: ${c.want}\n  In the way: ${c.obstacle}\n  Flaw: ${c.flaw}\n  Voice: ${c.voice.direction}`).join("\n\n")}
+${s.characters.map((c) => `${c.name} (${c.role})\n  Look: ${c.look}\n  Always: ${c.identity.join(", ")}\n  Wants: ${c.want}\n  In the way: ${c.obstacle}\n  Weakness: ${c.flaw}\n  Voice: ${c.voice.direction}`).join("\n\n")}
 
-LOCATIONS
+PLACES
 ${s.locations.map((l) => `${l.name}\n  ${l.description}\n  Light: ${l.lighting}`).join("\n\n")}
 
 STYLE
@@ -190,13 +192,13 @@ function storyboardPage(series: Series, ep: Episode, frames: Map<number, string>
     const words = onScreenText(ep.script, s);
     const said = spokenIn(ep.script, s).map((l) => `<p class="said"><b>${esc(l.speaker)}</b> ${esc(l.text)}</p>`).join("");
     return `<li><div class="f">${src ? `<img src="${esc(src)}" alt="Shot ${s.shot}">` : `<span>${esc(words || s.subject)}</span>`}</div>
-<h3>Shot ${s.shot} <small>${s.framing} · ${fmtTime(s.start_sec)} to ${fmtTime(s.end_sec)} · ${s.coverage}</small></h3>
+<h3>Shot ${s.shot} <small>${s.framing} · ${fmtTime(s.start_sec)} to ${fmtTime(s.end_sec)} · ${HOW_WORDS[s.coverage] ?? s.coverage}</small></h3>
 <p>${esc(p?.composition || `${s.subject}: ${s.action}`)}</p><p class="m">${esc([p?.camera, p?.mood].filter(Boolean).join(" · "))}</p>${said}<p class="m">${esc(s.sound)}${words ? ` · On screen: ${esc(words)}` : ""}</p></li>`;
   };
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(series.title)}, Episode ${ep.n}: storyboard</title>
 <style>body{font:14px/1.45 system-ui,sans-serif;margin:32px;color:#1c1b19;background:#faf8f4}h1{margin:0}h2{margin:32px 0 10px;border-top:1px solid #d9d3c7;padding-top:14px}ul{list-style:none;padding:0;display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(${shape.width > shape.height ? 320 : 210}px,1fr))}li{background:#fff;border:1px solid #e4dfd4;border-radius:10px;padding:10px;break-inside:avoid}.f{aspect-ratio:${shape.width}/${shape.height};background:#17161a;color:#fff;border-radius:6px;overflow:hidden;display:grid;place-items:center;text-align:center}.f span{padding:16px;font-size:16px}.f img{width:100%;height:100%;object-fit:cover}h3{margin:10px 0 4px;font-size:14px}small,.m{color:#6d675c;font-weight:400}p{margin:4px 0}.said{border-left:3px solid #d97757;padding-left:8px}</style>
 <h1>${esc(series.title)}</h1><p>Episode ${ep.n}: ${esc(ep.arc?.title ?? "")} · ${esc(series.genre || "drama")} · ${shape.id}</p>
-<p><b>Hook</b> ${esc(ep.arc?.hook ?? "")}<br><b>Turn</b> ${esc(ep.arc?.turn ?? "")}<br><b>Cliffhanger</b> ${esc(ep.arc?.cliffhanger ?? "")}</p>
+<p><b>First image</b> ${esc(ep.arc?.hook ?? "")}<br><b>Surprise</b> ${esc(ep.arc?.turn ?? "")}<br><b>Ending</b> ${esc(ep.arc?.cliffhanger ?? "")}</p>
 ${scenesOf(ep.shots, series.locations).map((sc) => `<h2>Scene ${sc.scene}: ${esc(sc.location?.name ?? "")} <small>${fmtTime(sc.start_sec)} to ${fmtTime(sc.end_sec)} · ${esc(sc.location?.lighting ?? "")}</small></h2><ul>${sc.shots.map(card).join("\n")}</ul>`).join("\n")}
 </html>
 `;

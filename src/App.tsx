@@ -1,6 +1,7 @@
 // The shell, laid out like LahLah Video: top bar, AI assistant on the far left, the studio tabs,
 // the workspace, and the episode's shots along the bottom.
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { framingWord } from "../shared/plain";
 import type { Episode } from "../shared/types";
 import { AutopilotBar, GenerateDialog } from "./Autopilot";
 import { editing } from "./clipboard";
@@ -106,22 +107,22 @@ export function App() {
   const id = series.id;
   const writers = state.providers.filter((p) => p.kind === "writing");
   const images = state.providers.filter((p) => p.kind === "image");
-  const writerLabel = series.providers.writing === "mock" ? "the mock writer" : writerName(series.providers.writing);
+  const writerLabel = series.providers.writing === "mock" ? "the practice writer" : writerName(series.providers.writing);
   const setProvider = (kind: "writing" | "image", value: string) => a.run("", async () => saved(await api.saveSeries({ ...series, providers: { ...series.providers, [kind]: value } })));
   const eps = view.season.episodes;
   const steps = EPISODE_STEPS[nav.tab];
   const episodic = nav.tab === "storyboard" || !!steps || (nav.tab === "episodes" && nav.sub === "export");
 
   const writeBible = () =>
-    a.run(`${writerLabel} is writing the series bible`, async () => {
+    a.run(`${writerLabel} is writing the story and characters`, async () => {
       const v = await api.generateBible(id, premise);
       saved(v);
       setRev((r) => r + 1);
-      return `Bible written by ${v.by}.`;
+      return `Story and characters written by ${v.by}.`;
     });
   const draftEpisode = () => {
     a.run("", async () => {
-      const chain = [["beats/generate", "beat sheet"], ["script/generate", "script"], ["shots/generate", "shot list"], ["storyboard/generate", "storyboard"], ["prompts/build", "prompts"], ...(series.providers.writing === "mock" ? [] : [["prompts/polish", "prompt polish"]])];
+      const chain = [["beats/generate", "outline"], ["script/generate", "script"], ["shots/generate", "shot list"], ["storyboard/generate", "storyboard"], ["prompts/build", "prompts"], ...(series.providers.writing === "mock" ? [] : [["prompts/polish", "prompt polish"]])];
       try {
         for (let i = 0; i < chain.length; i++) {
           a.setNote(`${writerLabel} is writing the ${chain[i][1]} (${i + 1} of ${chain.length})…`);
@@ -159,7 +160,7 @@ export function App() {
           </select>
         </label>
         <button className="btn ghost" onClick={() => setDark(!dark)} aria-label="Light or dark theme"><Icon name="theme" /></button>
-        <button className={`btn ghost${nav.tab === "settings" ? " active" : ""}`} onClick={() => go({ tab: "settings" })} aria-label="Providers and safeguards"><Icon name="gear" /></button>
+        <button className={`btn ghost${nav.tab === "settings" ? " active" : ""}`} onClick={() => go({ tab: "settings" })} aria-label="AI tools and spending"><Icon name="gear" /></button>
         <button className="btn cta" onClick={() => go({ tab: "episodes", sub: "export" })}><Icon name="export" /> Export</button>
       </header>
 
@@ -183,7 +184,7 @@ export function App() {
                 <span>{e.title}</span>
               </button>
             ))}
-            {!eps.length && <p className="hint pad">Plan the season to add episodes.</p>}
+            {!eps.length && <p className="hint pad">Open Episode plan to add episodes.</p>}
           </div>
         </nav>
 
@@ -192,7 +193,7 @@ export function App() {
           {nav.tab === "episodes" && (
             <div className="subbar">
               <div className="seg">
-                {([["season", "Season planner"], ["bible", "Series bible"], ["export", "Make the video"]] as const).map(([k, l]) => (
+                {([["bible", "Story and characters"], ["season", "Episode plan"], ["export", "Make the video"]] as const).map(([k, l]) => (
                   <button key={k} className={nav.sub === k ? "on" : ""} onClick={() => go({ sub: k })}>{l}</button>
                 ))}
               </div>
@@ -210,9 +211,9 @@ export function App() {
           {nav.tab === "episodes" && nav.sub === "season" && <SeasonView key={`${id}-${rev}`} view={view} onSaved={saved} onOpen={(n) => go({ tab: "scripts", ep: n })} />}
           {nav.tab === "episodes" && nav.sub === "bible" && (
             <>
-              <form className="premise card" onSubmit={(e) => { e.preventDefault(); if (series.characters[0]?.name) setAsking({ text: "Replace the logline, characters, locations and style with a new bible?", yes: writeBible }); else writeBible(); }}>
-                <input className="text-field" value={premise} onChange={(e) => setPremise(e.target.value)} placeholder="Premise in a sentence or two, e.g. A night-shift nurse finds her late father's unsent letters…" aria-label="Premise" />
-                <button className="btn primary" disabled={!!a.busy || !premise.trim() || series.providers.writing === "mock"}>Generate the bible with {writerLabel}</button>
+              <form className="premise card" onSubmit={(e) => { e.preventDefault(); if (series.characters[0]?.name) setAsking({ text: "Replace the story, characters, places and style with new ones?", yes: writeBible }); else writeBible(); }}>
+                <input className="text-field" value={premise} onChange={(e) => setPremise(e.target.value)} placeholder="Your story in a sentence or two, e.g. A night-shift nurse finds her late father's unsent letters…" aria-label="Your story in a sentence or two" />
+                <button className="btn primary" disabled={!!a.busy || !premise.trim() || series.providers.writing === "mock"}>Write the story and characters with {writerLabel}</button>
               </form>
               <BibleView key={`${id}-${rev}`} view={view} onSaved={saved} />
             </>
@@ -234,7 +235,7 @@ export function App() {
             return (
               <button key={s.shot} className={`clip ${s.coverage}`} style={{ flexGrow: Math.max(1, s.end_sec - s.start_sec) }} onClick={() => go({ tab: "storyboard" })} title={`Shot ${s.shot}: ${s.action}`}>
                 {frame && <img src={api.file(id, frame)} alt="" />}
-                <b>{s.shot} · {s.framing}</b>
+                <b>{s.shot} · {framingWord(s.framing)}</b>
                 <span>{s.end_sec - s.start_sec}s {s.subject}</span>
               </button>
             );

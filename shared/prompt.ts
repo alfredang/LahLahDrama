@@ -85,6 +85,15 @@ function spokenDirections(series: Series, p: ShotPrompt, shot: Shot | undefined,
 }
 
 /** The prompt a connected video tool gets: the five parts, with the shot's script lines inside AUDIO. */
+/** What to paste into ChatGPT with the "everything" ZIP attached. */
+export const chatgptMessage = (n: number) => `Read BRIEF.md first, then look at the pictures it names. You are the director and editor of this
+micro drama. Work on episode ${n} only. Keep every face, hairstyle, outfit and place exactly as in the
+pictures, and use the script word for word.
+If you can make video clips here, make the shots that have a prompt, one at a time, and give each file
+the name in the brief. If you cannot, say so. Then check the shots and prompts for things that do not
+match from shot to shot, and give me the corrected prompts, one block per shot, ready to paste into a
+video tool.`;
+
 export function videoPrompt(series: Series, p: ShotPrompt, shot: Shot | undefined, script: Script | null): string {
   const spoken = spokenDirections(series, p, shot, script);
   return renderPrompt(spoken.length ? { ...p.parts, audio: [p.parts.audio, ...spoken].filter(Boolean).join(". ") } : p.parts);

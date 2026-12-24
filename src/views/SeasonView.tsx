@@ -7,12 +7,12 @@ import { Checks, Grid, Status, useAction, type Col } from "../ui";
 
 const ARC_COLS: Col<ArcEpisode>[] = [
   { key: "title", label: "Title", width: "9%" },
-  { key: "hook", label: "Hook (first image)", width: "19%" },
-  { key: "turn", label: "Turn", width: "19%" },
-  { key: "cliffhanger", label: "Cliffhanger", width: "19%" },
-  { key: "stakes", label: "Stakes 1 to 5", width: "5.5rem", type: "number" },
-  { key: "open_question", label: "Open question", width: "15%" },
-  { key: "payoff", label: "Payoff (last episode)", width: "12%" },
+  { key: "hook", label: "First image (hook)", width: "19%" },
+  { key: "turn", label: "Surprise (turn)", width: "19%" },
+  { key: "cliffhanger", label: "Ending (cliffhanger)", width: "19%" },
+  { key: "stakes", label: "Tension 1 to 5", width: "5.5rem", type: "number" },
+  { key: "open_question", label: "Question left open", width: "15%" },
+  { key: "payoff", label: "Answer (last episode)", width: "12%" },
   { key: "status", label: "Status", width: "5.5rem", readOnly: true },
 ];
 type StateRow = CharacterState & { character: string };
@@ -49,9 +49,9 @@ export function SeasonView({ view, onSaved, onOpen }: { view: SeriesView; onSave
     <div className="view">
       <header className="view-head">
         <div>
-          <h2>Season planner</h2>
+          <h2>Episode plan</h2>
           <p className="muted">
-            {rows.length} of {view.series.format.episode_count} episodes planned. Stakes never fall; every episode ends on a question; the last one answers “{view.series.series_question || "your series question"}”.
+            {rows.length} of {view.series.format.episode_count} episodes planned. Tension never drops. Every episode ends on a question. The last one answers “{view.series.series_question || "your series question"}”.
           </p>
         </div>
         <div className="actions">
@@ -59,12 +59,12 @@ export function SeasonView({ view, onSaved, onOpen }: { view: SeriesView; onSave
             Episodes
             <input type="number" min={5} max={100} value={count} onChange={(e) => setCount(Number(e.target.value))} style={{ width: "4.5rem" }} />
           </label>
-          <button className="ghost" disabled={!!a.busy} onClick={() => a.run("Planning the arc", async () => { const v = await api.generateArc(id, count, true); onSaved(v); return `Arc planned to ${count} episodes by ${v.by}. Rows you already wrote were kept.`; })}>
-            {rows.some((r) => r.hook) ? "Fill the rest of the arc" : "Draft the arc"}
+          <button className="ghost" disabled={!!a.busy} onClick={() => a.run("Planning the episodes", async () => { const v = await api.generateArc(id, count, true); onSaved(v); return `${count} episodes planned by ${v.by}. Rows you already wrote were kept.`; })}>
+            {rows.some((r) => r.hook) ? "Plan the remaining episodes" : "Plan the episodes"}
           </button>
           <a className="ghost small button" href={api.csvUrl(id, "bible")}>Export CSV</a>
-          <button className="primary" disabled={!dirty || !!a.busy} onClick={() => a.run("Saving", async () => (onSaved(await api.saveSeason(id, { episodes: rows })), "Arc saved to season.json."))}>
-            Save arc
+          <button className="primary" disabled={!dirty || !!a.busy} onClick={() => a.run("Saving", async () => (onSaved(await api.saveSeason(id, { episodes: rows })), "Episode plan saved."))}>
+            Save plan
           </button>
         </div>
       </header>
@@ -72,9 +72,9 @@ export function SeasonView({ view, onSaved, onOpen }: { view: SeriesView; onSave
       <Checks results={view.checks.filter((c) => c.name === "Season arc")} />
 
       {stakes.length > 0 && (
-        <div className="stakes" role="img" aria-label={`Stakes by episode: ${stakes.join(", ")}`}>
+        <div className="stakes" role="img" aria-label={`Tension by episode: ${stakes.join(", ")}`}>
           {rows.map((r, i) => (
-            <button key={i} className={`bar${i > 0 && r.stakes < rows[i - 1].stakes ? " fall" : ""}`} style={{ height: `${Math.max(1, Math.min(5, r.stakes)) * 18}%` }} title={`Episode ${r.n}: stakes ${r.stakes}. Open it.`} onClick={() => onOpen(r.n)}>
+            <button key={i} className={`bar${i > 0 && r.stakes < rows[i - 1].stakes ? " fall" : ""}`} style={{ height: `${Math.max(1, Math.min(5, r.stakes)) * 18}%` }} title={`Episode ${r.n}: tension ${r.stakes}. Open it.`} onClick={() => onOpen(r.n)}>
               {rows.length <= 30 ? r.n : ""}
             </button>
           ))}
@@ -95,11 +95,11 @@ export function SeasonView({ view, onSaved, onOpen }: { view: SeriesView; onSave
       <section className="card">
         <div className="card-head">
           <div>
-            <h3>Continuity: the story so far</h3>
-            <p className="muted">Every writing step for episode N is sent these notes for episodes 1 to N−1, so episode 37 cannot forget episode 3. Fix a line here and every later episode reads the fix.</p>
+            <h3>The story so far</h3>
+            <p className="muted">The writer reads these notes before each new episode, so episode 37 does not forget episode 3. Correct a line here and every later episode uses it.</p>
           </div>
-          <button className="primary" disabled={!contDirty || !!a.busy} onClick={() => a.run("Saving", async () => (onSaved(await api.saveContinuity(id, cont)), "Continuity saved to continuity.json."))}>
-            Save continuity
+          <button className="primary" disabled={!contDirty || !!a.busy} onClick={() => a.run("Saving", async () => (onSaved(await api.saveContinuity(id, cont)), "Story so far saved."))}>
+            Save notes
           </button>
         </div>
         <Checks results={view.checks.filter((c) => c.name === "Continuity")} />
@@ -144,7 +144,7 @@ export function SeasonView({ view, onSaved, onOpen }: { view: SeriesView; onSave
             { key: "episode", label: "After Ep", width: "5rem", type: "number" },
             { key: "knows", label: "Knows" },
             { key: "has", label: "Has" },
-            { key: "stance", label: "Stance towards the others" },
+            { key: "stance", label: "How they feel about the others" },
             { key: "look_change", label: "Look change (blank = none)", width: "12%" },
           ]}
           rows={states}

@@ -1,7 +1,8 @@
-// From storyboard to a published episode: Muse makes the clips, LahLah Video joins and publishes them.
+// From storyboard to a published episode: Muse or ChatGPT makes the clips from a ZIP (no credits needed), LahLah Video joins and publishes them.
 import { useEffect, useState } from "react";
 import { clipName, readClipName } from "../../shared/clipName";
 import { shapeOf } from "../../shared/frame";
+import { chatgptMessage } from "../../shared/prompt";
 import type { Series } from "../../shared/types";
 import { api, type Ready } from "../api";
 import { Status, useAction } from "../ui";
@@ -10,12 +11,14 @@ interface Picked {
   file: File;
   to: string; // "1-2" = episode 1, shot 2; "" = not matched yet
 }
+type Tool = "meta" | "chatgpt" | "other";
 const list = (notes: string[]) => (notes.length ? ` ${notes.join(" ")}` : "");
 
 export function ExportFlow({ series, n, onChanged, onGo }: { series: Series; n: number; onChanged: () => void; onGo: (tab: "storyboard" | "characters" | "scripts") => void }) {
   const id = series.id;
   const [all, setAll] = useState(false);
   const [ready, setReady] = useState<Ready | null>(null);
+  const [tool, setTool] = useState<Tool>("meta"); // where the clips are filmed; it is written in the results and the AI label note
   const [saved, setSaved] = useState("");
   const [picked, setPicked] = useState<Picked[]>([]);
   const [replaces, setReplaces] = useState("");
@@ -25,7 +28,7 @@ export function ExportFlow({ series, n, onChanged, onGo }: { series: Series; n: 
     load().catch((e: Error) => a.setError(e.message)); // quietly: a refresh must not wipe the last message
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, series]);
-  useEffect(() => setSaved(""), [n, all]);
+  useEffect(() => setSaved(""), [n, all, tool]);
 
   const eps = (ready?.episodes ?? []).filter((e) => all || e.n === n);
   const chosen = eps.map((e) => e.n);
@@ -51,7 +54,7 @@ export function ExportFlow({ series, n, onChanged, onGo }: { series: Series; n: 
       try {
         for (const p of todo) {
           const [ep, shot] = p.to.split("-").map(Number);
-          await api.addClip(id, ep, shot, "meta", p.file);
+          await api.addClip(id, ep, shot, tool, p.file);
           setPicked((x) => x.filter((y) => y !== p));
         }
       } finally {
@@ -75,7 +78,7 @@ export function ExportFlow({ series, n, onChanged, onGo }: { series: Series; n: 
       <header className="view-head">
         <div>
           <h2>Make the video</h2>
-          <p className="muted">LahLah Drama writes it, Meta Muse films it, LahLah Video edits and publishes it. Shape: {shapeOf(series.format.aspect_ratio).label}.</p>
+          <p className="muted">LahLah Drama writes it, Meta Muse or ChatGPT helps you film it, LahLah Video edits and publishes it. Shape: {shapeOf(series.format.aspect_ratio).label}.</p>
         </div>
         <div className="seg" role="group" aria-label="What to make">
           <button className={all ? "" : "on"} aria-pressed={!all} onClick={() => setAll(false)}>Episode {n}</button>
@@ -101,12 +104,49 @@ export function ExportFlow({ series, n, onChanged, onGo }: { series: Series; n: 
           <li className={clips.of > 0 && clips.have === clips.of ? "done" : ""}>
             <span className="n">2</span>
             <div>
-              <h3>Film the shots in Meta Muse</h3>
-              <p className="muted">The ZIP goes to your Downloads folder with the storyboard, the pictures and one prompt per clip. Unzip it and start with START-HERE.txt. Save each clip under the name in its prompt, such as {clipName(n, 1)}.mp4.</p>
+              <h3>Film the shots</h3>
+              <p className="muted">You do not need Higgsfield credits. Choose the app you have.</p>
             </div>
             <div className="actions">
-              <button className="primary" disabled={busy || eps.length === unwritten.length} onClick={zip}>Save the Muse ZIP</button>
-              <button className="ghost" disabled={busy} onClick={() => a.run("", async () => void (await api.openSite("meta")))}>Open Muse</button>
+              <div className="seg" role="group" aria-label="Where to film">
+                <button className={tool === "chatgpt" ? "" : "on"} aria-pressed={tool !== "chatgpt"} onClick={() => setTool("meta")}>Meta Muse</button>
+                <button className={tool === "chatgpt" ? "on" : ""} aria-pressed={tool === "chatgpt"} onClick={() => setTool("chatgpt")}>ChatGPT</button>
+              </div>
+            </div>
+            <div className="more">
+              {tool === "chatgpt" ? (
+                <ol className="how">
+                  <li>Save the ZIP. It goes to your Downloads folder with the whole series: story, scripts, prompts and pictures.</li>
+                  <li>Open ChatGPT, choose GPT-6.3 Astra, start a new chat and attach the ZIP.</li>
+                  <li>Copy the message, paste it in and send it.</li>
+                  <li>Save each clip under the name in the brief, such as {clipName(n, 1)}.mp4.</li>
+                </ol>
+              ) : (
+                <ol className="how">
+                  <li>Save the ZIP. It goes to your Downloads folder with the storyboard, the pictures and one prompt per clip. Unzip it.</li>
+                  <li>Open Muse. For each clip in prompts.txt, attach the pictures it names and paste the prompt.</li>
+                  <li>Save each clip under the name in its prompt, such as {clipName(n, 1)}.mp4.</li>
+                </ol>
+              )}
+              <p className="muted">
+                {tool === "chatgpt"
+                  ? "ChatGPT can make clips only if your account has a video app connected. If not, it checks the story and improves the prompts, and you film them in Muse."
+                  : "Muse limits how many clips you can make. Try one first."}
+              </p>
+              <div className="actions">
+                {tool === "chatgpt" ? (
+                  <>
+                    <button className="primary" disabled={busy} onClick={everything}>Save the ChatGPT ZIP</button>
+                    <button className="ghost" disabled={busy} onClick={() => a.run("", async () => (await navigator.clipboard.writeText(chatgptMessage(n)), "Message copied. Paste it in ChatGPT."))}>Copy the message</button>
+                    <button className="ghost" disabled={busy} onClick={() => a.run("", async () => void (await api.openSite("chatgpt")))}>Open ChatGPT</button>
+                  </>
+                ) : (
+                  <>
+                    <button className="primary" disabled={busy || eps.length === unwritten.length} onClick={zip}>Save the Muse ZIP</button>
+                    <button className="ghost" disabled={busy} onClick={() => a.run("", async () => void (await api.openSite("meta")))}>Open Muse</button>
+                  </>
+                )}
+              </div>
             </div>
             {saved && <p className="more file note">Saved: {saved}</p>}
           </li>
@@ -138,6 +178,14 @@ export function ExportFlow({ series, n, onChanged, onGo }: { series: Series; n: 
                     <button className="icon" aria-label={`Leave out ${p.file.name}`} onClick={() => setPicked(picked.filter((_, j) => j !== i))}>×</button>
                   </div>
                 ))}
+                <label className="made">
+                  Made with
+                  <select value={tool} onChange={(e) => setTool(e.target.value as Tool)}>
+                    <option value="meta">Meta Muse</option>
+                    <option value="chatgpt">ChatGPT</option>
+                    <option value="other">Another tool</option>
+                  </select>
+                </label>
                 <div className="actions">
                   <button className="primary" disabled={busy || !picked.some((p) => p.to)} onClick={add}>Add {picked.filter((p) => p.to).length || ""} clip{picked.filter((p) => p.to).length === 1 ? "" : "s"}</button>
                 </div>
@@ -162,7 +210,6 @@ export function ExportFlow({ series, n, onChanged, onGo }: { series: Series; n: 
             </div>
           </li>
         </ol>
-        <p className="muted">Want every file, for ChatGPT or your own archive? <button className="linkish" disabled={busy} onClick={everything}>Download everything</button></p>
       </section>
       {replaces && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label="Replace the open project">

@@ -96,7 +96,7 @@ export function AgentPanel({ seriesId, episode, tools, onChanged }: { seriesId: 
         {!msgs.length && (
           <div className="empty-hint">
             <p>Ask {name} to change the series.</p>
-            {[`Tighten the script of episode ${episode}`, `Make the cliffhanger of episode ${episode} stronger`, "Give the opponent a sharper flaw"].map((s) => (
+            {[`Tighten the script of episode ${episode}`, `Make the ending of episode ${episode} stronger`, "Give the opponent a bigger weakness"].map((s) => (
               <button key={s} className="btn wide" disabled={missing} onClick={() => send(s)}>{s}</button>
             ))}
           </div>

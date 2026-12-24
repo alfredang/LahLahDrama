@@ -62,7 +62,7 @@ async function clipBody(req: IncomingMessage): Promise<{ ext: string; data: Buff
   throw new HttpError(400, "That file is not an MP4, MOV or WebM video.");
 }
 /** Pages the app may open in the browser. A fixed list, so a request can never open anything else. */
-const SITES: Record<string, string> = { gemini: "https://gemini.google.com/app", meta: "https://www.meta.ai/" };
+const SITES: Record<string, string> = { gemini: "https://gemini.google.com/app", meta: "https://www.meta.ai/", chatgpt: "https://chatgpt.com/" };
 const openOutside = (target: string) => run(process.platform === "win32" ? "explorer" : process.platform === "darwin" ? "open" : "xdg-open", [target], { timeoutMs: 10_000 });
 
 function seriesView(id: string) {
@@ -119,7 +119,7 @@ function csvIn(id: string, kind: string, n: number, text: string) {
   const series = W.loadSeries(id);
   if (kind === "bible") {
     const b = C.bibleFromCsv(text, series.characters);
-    if (!b.logline && !b.characters.length && !b.arc.length) throw new HttpError(400, "This does not look like a series bible CSV (part, id, name_or_title, a, b, c, d, e).");
+    if (!b.logline && !b.characters.length && !b.arc.length) throw new HttpError(400, "This does not look like a series-bible.csv file (part, id, name_or_title, a, b, c, d, e).");
     const old = W.loadSeason(id).episodes;
     W.saveSeries({ ...series, logline: { ...series.logline, text: b.logline || series.logline.text }, characters: b.characters.length ? b.characters : series.characters, format: { ...series.format, episode_count: b.arc.length || series.format.episode_count } });
     if (b.arc.length) W.saveSeason(id, { episodes: b.arc.map((e) => ({ ...e, payoff: old.find((o) => o.n === e.n)?.payoff ?? "", status: old.find((o) => o.n === e.n)?.status ?? "planned" })) });
@@ -305,7 +305,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
       W.episodeDir(id, n); // validates the number
       if (d === "clip" && e && method === "POST") {
         const { ext, data } = await clipBody(req);
-        P.addClip(id, n, Number(e), { gemini: "Gemini", meta: "Meta AI" }[url.searchParams.get("tool") ?? ""] ?? "Imported", ext, data);
+        P.addClip(id, n, Number(e), { gemini: "Gemini", meta: "Meta AI", chatgpt: "ChatGPT" }[url.searchParams.get("tool") ?? ""] ?? "Imported", ext, data);
         return json(episodeView(id, n)), true;
       }
       const q = method === "GET" ? {} : await body(req);

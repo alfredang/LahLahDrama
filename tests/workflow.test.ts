@@ -1,11 +1,11 @@
 // The second sample, picture shapes, the Muse ZIP and the way into LahLah Video.
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readZip } from "./readZip";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lahlah-flow-"));
 process.env.LAHLAH_DRAMA_HOME = path.join(tmp, "series");
@@ -91,12 +91,12 @@ describe("Muse pack", () => {
     W.saveSeries({ ...s, characters: s.characters.map((c) => (c.id === "rachel" ? { ...c, reference_image: "refs/char-rachel.png" } : { ...c, reference_image: `refs/none-${c.id}.svg` })) });
     const r = musePack(id, episodes);
     expect(path.dirname(r.file)).toBe(process.env.LAHLAH_DOWNLOADS);
-    if (process.platform !== "win32") execFileSync("unzip", ["-t", r.file]);
-    const list = process.platform === "win32" ? "" : execFileSync("unzip", ["-Z1", r.file]).toString();
+    const files = readZip(r.file);
+    const list = [...files.keys()].join("\n");
     if (list) {
       for (const f of ["START-HERE.txt", "clips.json", "characters/rachel.png", "ep01/storyboard.html", "ep06/prompts.txt"]) expect(list).toContain(f);
       expect(list).not.toContain(".svg");
-      const clips = JSON.parse(execFileSync("unzip", ["-p", r.file, `${id}-muse/clips.json`]).toString()).clips;
+      const clips = JSON.parse(files.get(`${id}-muse/clips.json`)!.toString()).clips;
       expect(clips).toHaveLength(r.clips);
       expect(clips[1]).toMatchObject({ save_as: "ep01-shot-02.mp4", aspect: "9:16" });
       expect(clips[1].attach).toContain("characters/rachel.png");

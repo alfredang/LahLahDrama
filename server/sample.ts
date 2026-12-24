@@ -168,7 +168,7 @@ function seedRefs(series: Series): Series {
   return {
     ...series,
     characters: series.characters.map((c) => ({ ...c, reference_image: still(`char-${c.id}`, `Character sheet: ${c.name}`, characterSheetPrompt(series, c), SHEET_ASPECT) })),
-    locations: series.locations.map((l) => ({ ...l, backplate: still(`bg-${l.id}`, `Backplate: ${l.name}`, backplatePrompt(series, l), shape) })),
+    locations: series.locations.map((l) => ({ ...l, backplate: still(`bg-${l.id}`, `Background: ${l.name}`, backplatePrompt(series, l), shape) })),
   };
 }
 

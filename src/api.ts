@@ -63,7 +63,7 @@ export const api = {
   autopilotStatus: (id: string) => call<{ run: AutopilotRun | null }>("GET", `/api/series/${id}/autopilot`),
   autopilotDo: (id: string, what: "stop" | "resume" | "film", data: unknown = {}) => call<{ run: AutopilotRun | null }>("POST", `/api/series/${id}/autopilot/${what}`, data),
   higgsfieldLogin: () => call<{ ok: boolean }>("POST", "/api/higgsfield/login", {}),
-  openSite: (site: "gemini" | "meta") => call<{ ok: boolean }>("POST", `/api/open/${site}`, {}),
+  openSite: (site: "gemini" | "meta" | "chatgpt") => call<{ ok: boolean }>("POST", `/api/open/${site}`, {}),
   openRefs: (id: string) => call<{ ok: boolean }>("POST", `/api/series/${id}/refs/open`, {}),
   addClip: async (id: string, n: number, shot: number, tool: string, f: File) => {
     const res = await fetch(`${ep(id, n)}/clip/${shot}?tool=${tool}`, { method: "POST", headers: { "content-type": f.type || "video/mp4" }, body: f });

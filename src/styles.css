@@ -68,6 +68,7 @@ input[type="checkbox"] { width: auto; }
 
 .grid-wrap { display: grid; gap: 6px; overflow-x: auto; }
 table.grid { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 760px; }
+table.grid.wide { min-width: 1120px; }
 table.grid.compact { min-width: 520px; }
 .grid th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 6px 6px; border-bottom: 1px solid var(--hairline-strong); vertical-align: bottom; }
 .grid td { padding: 2px; border-bottom: 1px solid var(--hairline); vertical-align: top; }
@@ -249,6 +250,7 @@ html, body, #root { overflow: hidden; }
 .clip { flex-basis: 0; min-width: 84px; position: relative; display: grid; align-content: center; text-align: left; border: 1px solid var(--clip-video-edge); background: var(--clip-video); color: var(--clip-ink); border-radius: 7px; padding: 4px 8px; cursor: pointer; overflow: hidden; white-space: nowrap; }
 .clip:has(img) { padding-left: 40px; }
 .clip img { position: absolute; left: 0; top: 0; bottom: 0; width: 32px; height: 100%; object-fit: cover; }
+.clip b { overflow: hidden; text-overflow: ellipsis; }
 .clip span { overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; }
 .clip.imply { background: var(--clip-text); border-color: var(--clip-text-edge); }
 .clip.editor { background: var(--clip-sticker); border-color: var(--clip-sticker-edge); }
@@ -290,6 +292,9 @@ html, body, #root { overflow: hidden; }
 .flow .done .n { background: var(--ok-soft); color: var(--ok); }
 .flow p { max-width: 46rem; }
 .flow .more { grid-column: 2 / -1; display: grid; gap: 6px; }
+.flow .how { margin: 10px 0 8px; padding-left: 1.3em; max-width: 46rem; display: grid; gap: 3px; }
+.flow .made { display: flex; gap: 8px; align-items: center; }
+.flow .made select { width: auto; }
 .flow .file { overflow-wrap: anywhere; }
 .match { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 8px; align-items: center; }
 .match span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

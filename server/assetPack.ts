@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { scriptToText } from "../shared/courseCsv";
 import { shapeOf } from "../shared/frame";
-import { MIN_CLIP_SEC, videoMessage } from "../shared/prompt";
+import { chatgptMessage, MIN_CLIP_SEC, videoMessage } from "../shared/prompt";
 import { fmtTime } from "../shared/rules";
 import { onScreenText, scenesOf, spokenIn } from "../shared/scenes";
 import type { Episode, Series } from "../shared/types";
@@ -81,19 +81,19 @@ function briefText(series: Series, eps: Episode[], have: Set<string>): { brief: 
   const out: string[] = [
     `# ${series.title}`,
     `${series.genre || "Drama"}. ${shape.label}, ${series.format.resolution}. ${eps.length} episodes of about ${series.format.episode_length_sec} seconds.\n${series.fictional_note}`,
-    `**Logline.** ${series.logline.text}\n\n**Series question.** ${series.series_question}`,
+    `**The story in one sentence.** ${series.logline.text}\n\n**Series question.** ${series.series_question}`,
     `**Style.** ${series.style.look}\n\n**Avoid.** ${series.style.avoid}`,
     "## Characters",
     ...series.characters.map((c) => {
       const pictures = [c.reference_image, ...(c.reference_set ?? []).map((v) => v.image)].map(pic).filter(Boolean);
-      return `### ${c.name} (${c.role})\n- Look: ${c.look}\n- Never changes: ${c.identity.join(", ")}\n- Wants: ${c.want}\n- In the way: ${c.obstacle}\n- Flaw: ${c.flaw}\n- Voice: ${c.voice.direction}\n- Pictures: ${pictures.join(", ") || "none drawn yet"}`;
+      return `### ${c.name} (${c.role})\n- Look: ${c.look}\n- Never changes: ${c.identity.join(", ")}\n- Wants: ${c.want}\n- In the way: ${c.obstacle}\n- Weakness: ${c.flaw}\n- Voice: ${c.voice.direction}\n- Pictures: ${pictures.join(", ") || "none drawn yet"}`;
     }),
     "## Places",
     ...series.locations.map((l) => `### ${l.name}\n${l.description}\n- Light: ${l.lighting}\n- Picture: ${pic(l.backplate) || "none drawn yet"}`),
   ];
   for (const ep of eps) {
     const a = ep.arc;
-    out.push(`## Episode ${ep.n}: ${a?.title ?? ""}`, `- Hook: ${a?.hook ?? ""}\n- Turn: ${a?.turn ?? ""}\n- Cliffhanger: ${a?.cliffhanger ?? ""}\n- Open question: ${a?.open_question ?? ""}`);
+    out.push(`## Episode ${ep.n}: ${a?.title ?? ""}`, `- First image: ${a?.hook ?? ""}\n- Surprise: ${a?.turn ?? ""}\n- Ending: ${a?.cliffhanger ?? ""}\n- Question left open: ${a?.open_question ?? ""}`);
     if (ep.script) out.push(`### Script\n\`\`\`\n${scriptToText(ep.script).trim()}\n\`\`\``);
     for (const sc of scenesOf(ep.shots, series.locations)) {
       out.push(`### Scene ${sc.scene}: ${sc.location?.name ?? "no place set"}`);
@@ -145,12 +145,7 @@ USE IT WITH CHATGPT (GPT-6.3 Astra)
 1. Start a new chat and attach this ZIP. If ChatGPT will not open it, unzip it and attach BRIEF.md and the pictures in refs/.
 2. Paste:
 
-   Read BRIEF.md first, then look at the pictures it names. You are the director and editor of this
-   vertical micro drama. Work on episode 1 only. Keep every face, hairstyle, outfit and place exactly as
-   in the pictures, and use the script word for word.
-   If you can make video clips here, make the shots that have a prompt, one at a time, and give each file
-   the name in the brief. If you cannot, say so, then check the shots and prompts for continuity
-   mistakes and give me the corrected prompts, one block per shot, ready to paste into a video tool.
+${chatgptMessage(1).replace(/^/gm, "   ")}
 
    ChatGPT reads and directs well. Whether it can film depends on your plan and the video apps you have
    connected to it.

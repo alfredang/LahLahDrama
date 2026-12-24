@@ -58,7 +58,7 @@ export function startNew(q: Record<string, unknown>): string {
   const length = Math.max(45, Math.min(180, Math.round(Number(q.length) || 60)));
   const s = newSeries(typed || o.idea.split(/\s+/).slice(0, 5).join(" "), o.episodes, length, String(q.aspect ?? ""));
   const writing = String(q.writing || s.providers.writing);
-  if (writing === "mock") throw new Error("Pick Claude Code or Codex as the writer: the mock writer cannot invent a story.");
+  if (writing === "mock") throw new Error("Pick Claude Code or Codex as the writer: the practice writer cannot invent a story.");
   W.saveSeries({ ...s, brief: o.idea, providers: { ...s.providers, writing, video: o.video === "none" || o.video === "paste" ? s.providers.video : o.video } });
   start(s.id, o, !typed);
   return s.id;

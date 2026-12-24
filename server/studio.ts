@@ -13,7 +13,7 @@ export async function generateBible(id: string, premise: string, nameIt = false)
     return title ? { ...v, title, format: { ...v.format, series_title: title } } : v;
   };
   const { value, by } = await P.ask(series, S.bibleBrief(series, premise.trim(), nameIt), read, () => {
-    throw new Error("The mock writer cannot invent a story. Pick Claude Code or Codex in the top bar.");
+    throw new Error("The practice writer cannot invent a story. Pick Claude Code or Codex in the top bar.");
   });
   // Keep the providers as they are now: the user may have switched writer while this ran.
   W.saveSeries({ ...value, brief: premise.trim(), providers: W.loadSeries(id).providers });
@@ -24,7 +24,7 @@ export async function generateRefSet(id: string, characterId: string) {
   const series = W.loadSeries(id);
   const c = series.characters.find((x) => x.id === characterId);
   if (!c) throw new Error("There is no character with that name.");
-  if (!c.look.trim() || !c.identity.length) throw new Error(`Give ${c.name || "the character"} a look and identity words first (Episodes > Series bible).`);
+  if (!c.look.trim() || !c.identity.length) throw new Error(`Give ${c.name || "the character"} a look and fixed look words first (Episodes > Story and characters).`);
   const { value, by } = await P.ask(series, S.refSetBrief(series, c), (j) => S.readRefSet(j, c), () => S.draftRefSet(c));
   const now = W.loadSeries(id);
   W.saveSeries({ ...now, characters: now.characters.map((x) => (x.id === c.id ? { ...x, reference_set: value } : x)) });

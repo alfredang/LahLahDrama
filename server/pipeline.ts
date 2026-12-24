@@ -61,7 +61,7 @@ export async function generateArc(id: string, count: number, keepExisting: boole
 // ------------------------------------------------------------------ beats, script, shots
 function arcRow(arc: ArcEpisode[], n: number): ArcEpisode {
   const row = arc.find((e) => e.n === n);
-  if (!row || !row.hook.trim()) throw new Error(`Episode ${n} has no arc row yet. Plan the season first.`);
+  if (!row || !row.hook.trim()) throw new Error(`Episode ${n} is not planned yet. Fill in the episode plan first.`);
   return row;
 }
 
@@ -77,7 +77,7 @@ export async function generateScript(id: string, n: number) {
   const { series, arc, context } = ctx(id, n);
   const row = arcRow(arc, n);
   const beats = W.loadEpisode(id, n).beats;
-  if (!beats.length) throw new Error("Write the beat sheet first.");
+  if (!beats.length) throw new Error("Write the outline first.");
   const title = `${series.title.toUpperCase()} · EPISODE ${n} · ${row.title.toUpperCase()}`;
   const { value, by } = await ask(series, D.scriptBrief(series, row, beats, context), (j) => D.readScript(j, title), () => D.draftScript(series, row, beats), (v) => R.checkScript(v, series.format.episode_length_sec));
   W.saveScript(id, n, value);
@@ -89,7 +89,7 @@ export async function generateShots(id: string, n: number) {
   const { series, arc, context } = ctx(id, n);
   const row = arcRow(arc, n);
   const ep = W.loadEpisode(id, n);
-  if (!ep.beats.length) throw new Error("Write the beat sheet first.");
+  if (!ep.beats.length) throw new Error("Write the outline first.");
   const { value, by } = await ask(series, D.shotsBrief(series, row, ep.beats, ep.script, context), D.readShots, () => D.draftShots(series, row, ep.beats, ep.script), (v) => R.checkShots(v, series.format.episode_length_sec, series.format.hook_deadline_sec));
   W.saveShots(id, n, value);
   return { shots: value, check: R.checkShots(value, series.format.episode_length_sec, series.format.hook_deadline_sec), by };
@@ -232,8 +232,8 @@ function plan(id: string, n: number, scope: Scope, only?: string[]): Planned[] {
       if (only ? !only.includes(key) : have(l.backplate)) continue;
       const v = versions(key) + 1;
       out.push({
-        kind: "image", target: key, provider: series.providers.image, seconds: 0, credits: null, note: `Backplate: ${l.name}`, logShot: key, version: v, change: v > 1 ? "new backplate" : "",
-        job: { kind: "image", label: `Backplate: ${l.name}`, prompt: backplatePrompt(series, l), references: [], seconds: 0, aspect, outBase: path.join(dir, "refs", `${key}${v > 1 ? `-v${v}` : ""}`) },
+        kind: "image", target: key, provider: series.providers.image, seconds: 0, credits: null, note: `Background: ${l.name}`, logShot: key, version: v, change: v > 1 ? "new backplate" : "",
+        job: { kind: "image", label: `Background: ${l.name}`, prompt: backplatePrompt(series, l), references: [], seconds: 0, aspect, outBase: path.join(dir, "refs", `${key}${v > 1 ? `-v${v}` : ""}`) },
         after: (file) => {
           const s = W.loadSeries(id);
           W.saveSeries({ ...s, locations: s.locations.map((x) => (x.id === l.id ? { ...x, backplate: path.relative(dir, file).split(path.sep).join("/") } : x)) });

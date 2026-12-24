@@ -2,6 +2,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { SHAPES, shapeOf } from "../shared/frame";
 import type { CheckResult } from "../shared/types";
+import { plain, plainName } from "../shared/plain";
 
 export interface Col<T> {
   key: keyof T & string;
@@ -9,14 +10,15 @@ export interface Col<T> {
   width?: string;
   type?: "text" | "number" | "select" | "area";
   options?: string[];
+  words?: Record<string, string>; // what each option is called on screen
   readOnly?: boolean;
 }
 
-export function Grid<T extends object>({ cols, rows, onChange, blank, numbered, compact }: { cols: Col<T>[]; rows: T[]; onChange: (rows: T[]) => void; blank?: () => T; numbered?: boolean; compact?: boolean }) {
+export function Grid<T extends object>({ cols, rows, onChange, blank, numbered, compact, wide }: { cols: Col<T>[]; rows: T[]; onChange: (rows: T[]) => void; blank?: () => T; numbered?: boolean; compact?: boolean; wide?: boolean }) {
   const set = (i: number, key: string, v: string | number) => onChange(rows.map((r, j) => (j === i ? { ...r, [key]: v } : r)));
   return (
     <div className="grid-wrap">
-      <table className={`grid${compact ? " compact" : ""}`}>
+      <table className={`grid${compact ? " compact" : wide ? " wide" : ""}`}>
         <thead>
           <tr>
             {numbered && <th style={{ width: "2.2rem" }}>#</th>}
@@ -43,7 +45,7 @@ export function Grid<T extends object>({ cols, rows, onChange, blank, numbered, 
                       <select aria-label={label} value={String(v ?? "")} onChange={(e) => set(i, c.key, e.target.value)}>
                         {(c.options ?? []).map((o) => (
                           <option key={o} value={o}>
-                            {o}
+                            {c.words?.[o] ?? o}
                           </option>
                         ))}
                       </select>
@@ -94,16 +96,16 @@ export function Checks({ results }: { results: CheckResult[] }) {
         <details key={r.name} className={r.ok ? "ok" : "bad"} open={!r.ok}>
           <summary>
             <span className={`pill ${r.ok ? "ok" : "bad"}`}>{r.ok ? "PASS" : "FIX"}</span>
-            <b>{r.name}</b>
-            <span className="muted">{r.summary}</span>
+            <b>{plainName(r.name)}</b>
+            <span className="muted">{plain(r.summary)}</span>
           </summary>
           <ul>
             {r.checks.map((c) => (
               <li key={c.rule} className={c.ok ? "ok" : c.level === "advice" ? "advice" : "bad"}>
                 <span className="mark">{c.ok ? "PASS" : c.level === "advice" ? "TIP" : "FAIL"}</span>
                 <span>
-                  {c.rule}
-                  {c.detail && !c.ok ? <em> ({c.detail})</em> : null}
+                  {plain(c.rule)}
+                  {c.detail && !c.ok ? <em> ({plain(c.detail)})</em> : null}
                 </span>
               </li>
             ))}
@@ -192,6 +194,6 @@ export function Media({ src, label }: { src: string; label: string }) {
   return <img className="media" src={src} alt={label} loading="lazy" />;
 }
 
-const NAMES: Record<string, string> = { mock: "Mock", "claude-code": "Claude Code", codex: "Codex", "codex-image": "Codex", higgsfield: "Higgsfield", "anthropic-api": "Claude API", "openai-api": "OpenAI API" };
+const NAMES: Record<string, string> = { mock: "Practice (no AI)", "claude-code": "Claude Code", codex: "Codex", "codex-image": "Codex", higgsfield: "Higgsfield", "higgsfield-mcp": "Higgsfield MCP", "higgsfield-voice": "Higgsfield", "seedance-2.5": "Higgsfield (Seedance 2.5)", "seedance-ark": "Seedance direct", "anthropic-api": "Claude API", "openai-api": "OpenAI API" };
 /** The short name of a provider, as shown on buttons and menus. */
 export const writerName = (id: string) => NAMES[id] ?? id;

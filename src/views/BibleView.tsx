@@ -1,4 +1,4 @@
-// The series bible: logline in four parts, format sheet, characters, locations and the look.
+// Story and characters (the course's series bible): logline in four parts, format sheet, characters, locations and the look.
 import { useEffect, useState } from "react";
 import type { Character, FormatSheet, Location, Series } from "../../shared/types";
 import { slug } from "../../shared/types";
@@ -9,14 +9,14 @@ import { Checks, Field, FilePick, ShapeSelect, Status, Text, useAction } from ".
 const FORMAT_LABELS: [keyof FormatSheet, string, "n" | "t"][] = [
   ["episode_length_sec", "Episode length (seconds, 45 to 180)", "n"],
   ["episode_count", "Number of episodes (5 to 100)", "n"],
-  ["hook_deadline_sec", "Hook on screen by second", "n"],
-  ["release_cadence", "Release pattern and time", "t"],
+  ["hook_deadline_sec", "First striking image (hook) by second", "n"],
+  ["release_cadence", "Which days and time you post", "t"],
   ["platforms", "Platforms", "t"],
   ["caption_style", "Caption style", "t"],
-  ["safe_zone", "Safe zone", "t"],
+  ["safe_zone", "Area to keep clear of captions and faces", "t"],
   ["ai_label", "AI label", "t"],
-  ["convention_i_keep", "A convention you keep", "t"],
-  ["convention_i_break", "A convention you break", "t"],
+  ["convention_i_keep", "Something typical of this genre that you keep", "t"],
+  ["convention_i_break", "Something typical that you change", "t"],
 ];
 
 export function BibleView({ view, onSaved }: { view: SeriesView; onSaved: (v: SeriesView) => void }) {
@@ -46,15 +46,15 @@ export function BibleView({ view, onSaved }: { view: SeriesView; onSaved: (v: Se
     <div className="view">
       <header className="view-head">
         <div>
-          <h2>Series bible</h2>
-          <p className="muted">One page the whole series obeys. Every prompt and every script step reads from it.</p>
+          <h2>Story and characters</h2>
+          <p className="muted">The facts every episode uses: the story, the people, the places and the look. The course calls this page the series bible.</p>
         </div>
         <div className="actions">
-          <FilePick label="Import series-bible.csv" accept=".csv,text/csv" onText={(t) => a.run("Importing", async () => (await api.importCsv(s.id, "bible", t), onSaved(await api.series(s.id)), "Bible imported."))} />
+          <FilePick label="Import series-bible.csv" accept=".csv,text/csv" onText={(t) => a.run("Importing", async () => (await api.importCsv(s.id, "bible", t), onSaved(await api.series(s.id)), "Story and characters imported."))} />
           <a className="ghost small button" href={api.csvUrl(s.id, "bible")}>Export series-bible.csv</a>
           <a className="ghost small button" href={api.csvUrl(s.id, "format")}>Export format-sheet.csv</a>
           <button className="primary" disabled={!dirty || !!a.busy} onClick={save}>
-            Save bible
+            Save
           </button>
         </div>
       </header>
@@ -62,7 +62,7 @@ export function BibleView({ view, onSaved }: { view: SeriesView; onSaved: (v: Se
       <Checks results={view.checks.filter((c) => c.name === "Series bible" || c.name === "Format sheet")} />
 
       <section className="card">
-        <h3>The premise</h3>
+        <h3>The story</h3>
         <div className="form two">
           <Field label="Series title">
             <Text value={s.title} onChange={(v) => up({ title: v })} />
@@ -76,19 +76,19 @@ export function BibleView({ view, onSaved }: { view: SeriesView; onSaved: (v: Se
           <Field label="Shape" hint="Prompts and pictures you make from now on use this shape. Clips you already have keep theirs.">
             <ShapeSelect value={s.format.aspect_ratio} onChange={(v) => up({ format: { ...s.format, aspect_ratio: v, resolution: resolutionOf(shapeOf(v)) } })} />
           </Field>
-          <Field label={`Logline (${words} of 35 words)`} hint="When [event], a [flawed lead] must [goal] before [deadline], or [what is lost]." wide>
+          <Field label={`The story in one sentence (${words} of 35 words)`} hint="When [something happens], a [person with a weakness] must [do something] before [a deadline], or [lose something]. The course calls this the logline." wide>
             <Text rows={2} value={s.logline.text} onChange={(v) => up({ logline: { ...s.logline, text: v } })} />
           </Field>
-          <Field label="1. When… (an event that cannot be undone)">
+          <Field label="1. When… (something happens that cannot be undone)">
             <Text value={s.logline.event} onChange={(v) => up({ logline: { ...s.logline, event: v } })} />
           </Field>
-          <Field label="2. A flawed lead">
+          <Field label="2. Who? (your main character and their weakness)">
             <Text value={s.logline.lead} onChange={(v) => up({ logline: { ...s.logline, lead: v } })} />
           </Field>
-          <Field label="3. Must… before… (a goal with a clock)">
+          <Field label="3. Must do what, before when?">
             <Text value={s.logline.goal} onChange={(v) => up({ logline: { ...s.logline, goal: v } })} />
           </Field>
-          <Field label="4. Or lose…">
+          <Field label="4. Or lose what?">
             <Text value={s.logline.loss} onChange={(v) => up({ logline: { ...s.logline, loss: v } })} />
           </Field>
           <Field label="Series question" hint="The one question the last episode must answer. End it with a question mark." wide>
@@ -124,33 +124,33 @@ export function BibleView({ view, onSaved }: { view: SeriesView; onSaved: (v: Se
                 </div>
               </div>
               <div className="form">
-                <Field label="Want">
+                <Field label="What they want">
                   <Text value={c.want} onChange={(v) => upChar(i, { want: v })} />
                 </Field>
-                <Field label="Obstacle">
+                <Field label="What stops them">
                   <Text value={c.obstacle} onChange={(v) => upChar(i, { obstacle: v })} />
                 </Field>
-                <Field label="Flaw">
+                <Field label="Their weakness">
                   <Text value={c.flaw} onChange={(v) => upChar(i, { flaw: v })} />
                 </Field>
                 <Field label="Look (for the character sheet)">
                   <Text value={c.look} onChange={(v) => upChar(i, { look: v })} />
                 </Field>
-                <Field label="Identity words" hint="Comma-separated. These exact words go into every prompt that shows this character. Never reword them.">
+                <Field label="Fixed look words" hint="Separate with commas. The app puts these exact words in every prompt with this character, so they always look the same.">
                   <Text value={c.identity.join(", ")} onChange={(v) => upChar(i, { identity: v.split(",").map((x) => x.trimStart()) })} />
                 </Field>
                 <div className="form two tight">
-                  <Field label="Noun" hint="woman, man, girl…">
+                  <Field label="The prompt calls them" hint="woman, man, girl…">
                     <Text value={c.noun} onChange={(v) => upChar(i, { noun: v })} />
                   </Field>
-                  <Field label="Also means this character" hint="Words in a shot row, e.g. silver watch">
+                  <Field label="Other words for this character" hint="e.g. silver watch">
                     <Text value={c.aliases.join(", ")} onChange={(v) => upChar(i, { aliases: v.split(",").map((x) => x.trimStart()) })} />
                   </Field>
                 </div>
                 <Field label="First line">
                   <Text value={c.first_line} onChange={(v) => upChar(i, { first_line: v })} />
                 </Field>
-                <Field label="Voice direction" hint="Age, mood, pace, accent. For Higgsfield voice, add the voice id below.">
+                <Field label="How they sound" hint="Age, mood, pace, accent. For Higgsfield voice, add the voice id below.">
                   <Text value={c.voice.direction} onChange={(v) => upChar(i, { voice: { ...c.voice, direction: v } })} />
                 </Field>
                 <div className="form two tight">
@@ -177,13 +177,13 @@ export function BibleView({ view, onSaved }: { view: SeriesView; onSaved: (v: Se
       </section>
 
       <section className="card">
-        <h3>Locations and the look</h3>
-        <p className="muted">One backplate per place, reused in every episode, so the room does not change. Name a place the same way in every shot row.</p>
+        <h3>Places and the look</h3>
+        <p className="muted">One background picture per place, used in every episode, so the room does not change. Use the same name for a place in every shot.</p>
         <div className="cards">
           {s.locations.map((l, i) => (
             <div className="char" key={i}>
               <div className="char-top">
-                {l.backplate ? <img src={api.file(s.id, l.backplate)} alt={`Backplate for ${l.name}`} /> : <div className="no-ref">No backplate yet.</div>}
+                {l.backplate ? <img src={api.file(s.id, l.backplate)} alt={`Background picture of ${l.name}`} /> : <div className="no-ref">No background picture yet.</div>}
                 <div className="form">
                   <Field label="Name">
                     <Text value={l.name} onChange={(v) => upLoc(i, { name: v, id: l.backplate ? l.id : slug(v) || l.id })} />
@@ -194,24 +194,24 @@ export function BibleView({ view, onSaved }: { view: SeriesView; onSaved: (v: Se
                 </div>
               </div>
               <div className="form">
-                <Field label="Backplate description" hint="The empty place at the right time of day. No people, no readable signs.">
+                <Field label="What the empty place looks like" hint="Say the time of day. No people, no readable signs.">
                   <Text rows={2} value={l.description} onChange={(v) => upLoc(i, { description: v })} />
                 </Field>
-                <Field label="Lighting" hint="Becomes the LIGHTING line of every shot here.">
+                <Field label="Lighting" hint="Used in every shot in this place.">
                   <Text value={l.lighting} onChange={(v) => upLoc(i, { lighting: v })} />
                 </Field>
               </div>
               <button className="ghost small danger" onClick={() => up({ locations: s.locations.filter((_, j) => j !== i) })}>
-                Remove {l.name || "this location"}
+                Remove {l.name || "this place"}
               </button>
             </div>
           ))}
         </div>
         <button className="ghost small" onClick={() => up({ locations: [...s.locations, { id: `place-${s.locations.length + 1}`, name: "", description: "", lighting: "", keywords: [], backplate: "" }] })}>
-          + Add a location
+          + Add a place
         </button>
         <div className="form two" style={{ marginTop: "1rem" }}>
-          <Field label="STYLE line (every shot)">
+          <Field label="Style of every shot">
             <Text value={s.style.look} onChange={(v) => up({ style: { ...s.style, look: v } })} />
           </Field>
           <Field label="AVOID line (every shot)">

@@ -6,7 +6,7 @@ import { useBatch } from "../generate";
 import { Status, useAction } from "../ui";
 
 /** "a mid-30s woman, high bun" -> "A mid-30s woman, high bun." */
-const sentence = (s: string) => (s.trim() ? `${s.trim()[0].toUpperCase()}${s.trim().slice(1).replace(/\.$/, "")}.` : "Describe the look in the series bible first.");
+const sentence = (s: string) => (s.trim() ? `${s.trim()[0].toUpperCase()}${s.trim().slice(1).replace(/\.$/, "")}.` : "Describe the look under Episodes > Story and characters first.");
 
 export function CharacterSetsView({ series, n, writerLabel, onSaved }: { series: Series; n: number; writerLabel: string; onSaved: (v: SeriesView) => void }) {
   const id = series.id;
@@ -19,7 +19,7 @@ export function CharacterSetsView({ series, n, writerLabel, onSaved }: { series:
     <div className="view">
       <div className="view-head">
         <div>
-          <h2>Character reference sets</h2>
+          <h2>Characters and places</h2>
           <p className="muted">One sheet per person: front, back and face on plain grey. Every storyboard frame and video prompt uses it, so the person never changes. The words in the pills go into every prompt.</p>
         </div>
         <div className="actions">
@@ -62,7 +62,7 @@ export function CharacterSetsView({ series, n, writerLabel, onSaved }: { series:
         <div className="refset">
           {series.locations.map((l) => (
             <figure key={l.id}>
-              <div className="frame">{l.backplate ? <img src={api.file(id, l.backplate)} alt={`${l.name} backplate`} /> : <span className="no-frame">No backplate yet</span>}</div>
+              <div className="frame">{l.backplate ? <img src={api.file(id, l.backplate)} alt={`Background picture of ${l.name}`} /> : <span className="no-frame">No picture yet</span>}</div>
               <figcaption>
                 <b>{l.name}</b>
                 <p className="muted">{l.lighting}</p>

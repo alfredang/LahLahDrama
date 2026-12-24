@@ -23,6 +23,7 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
 
 ## Layout
 
+- `shared/plain.ts` turns course terms into the plain words on screen (rule texts, shot sizes, how a shot is made).
 - `shared/` is pure and has no Node or DOM imports. Server, browser and tests all use it.
   - `frame.ts` picture shapes. `scenes.ts` scenes, spoken lines, on-screen text. `clipName.ts` clip file names.
   - `types.ts` data model. `rules.ts` validation. `draft.ts` writer briefs and deterministic drafts. `prompt.ts` five-part prompts. `continuity.ts` story so far. `courseCsv.ts` course file formats.
@@ -44,18 +45,19 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
 - **Readable text is coverage = editor**: `forceEditorForText` runs on every save and on every writer reply.
 - **The mock providers stay the default** and must run the whole pipeline with no key.
 - **Money**: no generation without `estimate()` then `generate()` with the matching token. Paid providers are not contacted while `allow_paid` is off. Do not weaken this.
-- **Workflow**: LahLah Drama -> Meta Muse (by hand, from the ZIP) -> LahLah Video -> YouTube, TikTok or Instagram. This app never publishes.
+- **Workflow**: LahLah Drama -> Meta Muse or ChatGPT (by hand, from the ZIP) -> LahLah Video -> YouTube, TikTok or Instagram. This app never publishes.
 - **Shape**: read it from `shapeOf(series.format.aspect_ratio)`; never hard-code 9:16. The course asks for 9:16, so another shape is an advice line, not a fail. The character sheet is always 16:9.
 - **Character sheet**: three panels on mid-grey: front full body cropped at the neck, back full body, large face close-up. The user set this format.
 - **Hand-off**: every shot has a clip on the timeline (a still when it is not filmed). An end card inside a shot becomes its own black clip. Do not rename `lahlah-edit/1` fields. Never replace a project in LahLah Video without the `replaces` confirmation.
 - **Secrets**: only from the environment or `.env`. Never write one to `workspace/`, a log or an API response. Pass error text through `redact()`.
 - **Provider honesty**: each adapter's header comment and its `status` say what was verified. `verified` means it was run end to end. Do not mark a provider verified without running a real job.
-- **UI copy**: plain, direct, second person. No stock phrases.
+- **UI copy**: plain, direct, second person. No stock phrases. **No jargon on screen** (user rule, 24 Dec 2026): learners see "Story and characters", "Outline", "Film with AI"; the README's Course words table maps them. Data keys, CSV headers, file names and rule names keep the course terms, because the checkers and tests read them.
+- **No credits needed**: Export step 2 offers Meta Muse (`musePack.ts`) or ChatGPT (`assetPack.ts` + `chatgptMessage`). "Made with" on added clips goes into the results and the AI label note; do not default a ChatGPT clip to Meta AI.
 - **DramaClaw**: inspiration only (Elastic License 2.0). Do not copy its code, prompts or assets.
 
 ## State on 24 Dec 2026
 
-- Verified end to end: mock writer, mock media, export pack, course checkers on the exported files. 88 tests pass. The Last Cup passes every rule in `shared/rules.ts`.
+- Verified end to end: mock writer, mock media, export pack, course checkers on the exported files. 89 tests pass. The Last Cup passes every rule in `shared/rules.ts`.
 - Run live: Claude Code writer (whole two-episode series), Codex writer (one beat sheet), Codex images (every picture in The Last Cup), both agents in the AI panel.
 - Higgsfield MCP: four paid jobs on 24 Dec 2026 (4, 7, 8 and 10 s, 480p, 9:16; 87 credits as quoted). 720p and several shots in one run are untried. `videoPrompt()` puts the shot's script lines inside AUDIO; without them the tool only got "DIALOGUE Darren".
 - Built, not run on a live job: Claude API, OpenAI API, Higgsfield image, Higgsfield voice, Seedance 2.5 on Higgsfield. Flags and model ids were checked with `--help`, `higgsfield model get` and `higgsfield generate cost` only.

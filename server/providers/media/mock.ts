@@ -124,11 +124,11 @@ export function wavTone(seconds: number, freq: number): Buffer {
 
 export const mockMedia: MediaProvider = {
   id: "mock",
-  label: "Mock media (placeholders, no credits)",
+  label: "Practice pictures and clips (no AI, no credits)",
   kinds: ["image", "video", "voice"],
   paid: false,
   status: "verified",
-  note: "Makes labelled placeholder stills, clips and tones on this machine. Use it to rehearse the whole pipeline before you spend a credit.",
+  note: "Makes placeholder pictures, clips and sounds on this computer. Use it to try every step before you spend a credit.",
   available: async () => true,
   estimate: async () => 0,
   async generate(job): Promise<MediaResult> {

@@ -1,11 +1,11 @@
 // The "download everything" ZIP: whole series, any stage, nothing private and no placeholders.
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { readZip } from "./readZip";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lahlah-assets-"));
 process.env.LAHLAH_DRAMA_HOME = path.join(tmp, "series");
@@ -19,8 +19,8 @@ const { handle } = await import("../server/api");
 const W = await import("../server/workspace");
 
 const root = `${id}-everything`;
-const list = (zip: string) => execFileSync("unzip", ["-Z1", zip]).toString().trim().split("\n");
-const read = (zip: string, name: string) => execFileSync("unzip", ["-p", zip, `${root}/${name}`]).toString();
+const list = (zip: string) => [...readZip(zip).keys()];
+const read = (zip: string, name: string) => readZip(zip).get(`${root}/${name}`)!.toString();
 
 beforeAll(() => {
   fs.mkdirSync(process.env.LAHLAH_DRAMA_HOME!, { recursive: true });
@@ -30,8 +30,7 @@ afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 it("packs a series that has only been planned", () => {
   const r = assetPack(id);
-  execFileSync("unzip", ["-tq", r.file]); // throws on a damaged archive
-  const names = list(r.file);
+  const names = list(r.file); // throws on a damaged archive
   for (const f of ["START-HERE.txt", "BRIEF.md", "AI-DISCLOSURE.txt", "series.json", "season.json"]) expect(names).toContain(`${root}/${f}`);
   expect(names.some((n) => n.endsWith(".svg"))).toBe(false); // placeholder drawings
   expect(r.notes.join(" ")).toMatch(/No picture yet for/);
