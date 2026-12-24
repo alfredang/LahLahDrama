@@ -57,7 +57,8 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
 
 - Verified end to end: mock writer, mock media, export pack, course checkers on the exported files. 87 tests pass. The Last Cup passes every rule in `shared/rules.ts`.
 - Run live: Claude Code writer (whole two-episode series), Codex writer (one beat sheet), Codex images (every picture in The Last Cup), both agents in the AI panel.
-- Built, not run on a live job: Higgsfield MCP, Claude API, OpenAI API, Higgsfield image, Higgsfield voice, Seedance 2.5 on Higgsfield. Flags and model ids were checked with `--help`, `higgsfield model get` and `higgsfield generate cost` only.
+- Higgsfield MCP: one paid job on 24 Dec 2026 (4 s, 480p, 9:16; 80 s, 12 credits as quoted). Longer shots, 720p and multi-shot runs are untried.
+- Built, not run on a live job: Claude API, OpenAI API, Higgsfield image, Higgsfield voice, Seedance 2.5 on Higgsfield. Flags and model ids were checked with `--help`, `higgsfield model get` and `higgsfield generate cost` only.
 - Hand-off checked with LahLah Video's own importer code and a stand-in server, not in the live app. The Muse ZIP has not been run through a Muse account; whether Muse takes a ZIP directly is unknown.
 - Stub: Seedance direct API (`seedance-ark`).
 

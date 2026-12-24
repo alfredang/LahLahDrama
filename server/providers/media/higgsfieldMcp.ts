@@ -1,7 +1,8 @@
 // Video through the Higgsfield MCP connector: Claude Code calls the connector's tools with the user's
 // own Higgsfield sign-in. Quotes and reference uploads go through the Higgsfield CLI (same account),
 // so the cost gate works exactly as it does for the CLI provider.
-// UNVERIFIED on a paid job: the connector was not signed in when this was written (24 Dec 2026).
+// VERIFIED on 24 Dec 2026 with one paid job: a 4-second, 480p, 9:16 shot. 80 seconds, 12 credits, as quoted.
+// Not tried: longer shots, 720p and above, several shots in one run.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -42,8 +43,8 @@ export const higgsfieldMcp: MediaProvider = {
   label: "Higgsfield MCP through Claude Code (Seedance 2.5)",
   kinds: ["video"],
   paid: true,
-  status: "unverified",
-  note: "Claude Code calls the Higgsfield connector with your Higgsfield sign-in. Quoted with the Higgsfield CLI first. No paid job was run during the build.",
+  status: "verified",
+  note: "Claude Code calls the Higgsfield connector with your Higgsfield sign-in. Quoted with the Higgsfield CLI first. Tested with one 4-second shot at 480p.",
   available: () => mcpReady(),
   async estimate(job) {
     const r = await run("higgsfield", [...higgsfieldArgs(job, "cost"), "--json"], { timeoutMs: 60_000 });

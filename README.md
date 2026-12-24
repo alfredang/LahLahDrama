@@ -149,7 +149,7 @@ Pick one provider per step in **Providers and safeguards**. Nothing is required:
 | Writing | **OpenAI API** | `POST /v1/responses`, needs `OPENAI_API_KEY` and `OPENAI_MODEL` | **Unverified**: no model id checked, no live call made |
 | Image, video, voice | **Mock media** | SVG stills, ffmpeg clips with the shot number and safe-zone bands, WAV tones | **Tested end to end** |
 | Image | **Codex** | The image tool built into `codex exec`. About a minute a picture, on your ChatGPT plan | **Run live**: every picture in The Last Cup |
-| Video | **Higgsfield MCP** | Claude Code calls `https://mcp.higgsfield.ai/mcp`. Connect it once in **Providers and safeguards**. Quotes come from the Higgsfield CLI | Quotes checked. **No job run** |
+| Video | **Higgsfield MCP** | Claude Code calls `https://mcp.higgsfield.ai/mcp`. Connect it once in **Providers and safeguards**. Quotes come from the Higgsfield CLI | **Run live** on one shot: 4 seconds at 480p, 80 seconds to make, 12 credits as quoted |
 | Video | **Meta Muse or Gemini, by hand** | The Muse ZIP, or **Copy and open** on a prompt, then add the finished clips | The app cannot see their cost or limits |
 | Video | **Seedance 2.5 on Higgsfield** | Higgsfield CLI: `higgsfield generate create seedance_2_5 --prompt ... --aspect_ratio 9:16 --duration N --resolution 720p --mode omni_reference --image-references <sheet> <backplate> --wait --json` | Model id, params and cost quotes **checked** with read-only commands. **No job run**: see below |
 | Image | **Higgsfield image** | Higgsfield CLI, `gpt_image_2_6` by default | Model id and cost quote checked. **No job run** |
@@ -164,7 +164,7 @@ These were run with Higgsfield CLI 1.2.2, and none of them creates a job or spen
 - `higgsfield model get seedance_2_5` gives the params used here: `aspect_ratio` (9:16 allowed), `duration` (whole seconds), `resolution` (480p, 720p, 1080p, 4k), `mode` (`t2v` takes no references; `omni_reference` needs at least one), `image_references`.
 - `higgsfield generate cost seedance_2_5 --prompt ... --duration 5 --aspect_ratio 9:16 --resolution 720p --json` answered `{"credits": 35}`. 4 s quoted 28, 10 s quoted 70, 480p at 5 s quoted 15. A duration of 3 is refused: the minimum is 4 seconds, so a 3-second hook is generated at 4 and trimmed in the edit.
 
-**Not verified:** `generate create` itself. No paid job was run while building this, so the shape of its `--wait --json` reply is unknown. The adapter looks for any media link in whatever JSON comes back, and tells you to download the clip by hand if it finds none. Treat the first real batch as a test: generate **one** shot.
+**Not verified:** `generate create` in the CLI. The one paid shot went through the Higgsfield MCP instead, so the shape of its `--wait --json` reply is unknown. The adapter looks for any media link in whatever JSON comes back, and tells you to download the clip by hand if it finds none. Treat the first real batch as a test: generate **one** shot.
 
 Higgsfield needs PNG, JPG or WebP references. The mock character sheets are SVG and are skipped by Higgsfield, so make real sheets with Higgsfield image before you generate video with it.
 
@@ -189,7 +189,7 @@ This is the same route LahLah Video uses: Higgsfield is reached with the learner
 
 ## What does not work yet
 
-- No paid video has been made. The two APIs and all the Higgsfield adapters are built but untested on a live job.
+- Only one paid shot has been made, through the Higgsfield MCP. A whole episode has not been filmed. The two APIs and the Higgsfield CLI adapters are built but untested on a live job.
 - The direct Seedance API is a stub.
 - The mock writer writes scaffolding, not story. Its arc rows are marked `DRAFT:` and are there to be rewritten.
 - There is no in-app video editor. The rough cut is a preview; finish in LahLah Video or CapCut.
