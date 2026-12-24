@@ -111,7 +111,7 @@ export function SettingsView({ state, view, onSaved, onState }: { state: AppStat
           <li><b>Codex CLI</b> {state.tools.codex ?? "not found"}</li>
           <li><b>Higgsfield CLI</b> {state.tools.higgsfield ?? "not found"}</li>
           <li><b>ffmpeg</b> {state.tools.ffmpeg ? "found: mock clips and rough cuts are real MP4 files" : "not found: mock clips are still images and there is no rough-cut.mp4"}</li>
-          <li><b>API keys</b> read from your environment or from the .env file beside package.json. Lahlah Drama never writes a key into a series folder, a log or this page.</li>
+          <li><b>API keys</b> read from your environment or from the .env file beside package.json. LahLah Drama never writes a key into a series folder, a log or this page.</li>
           <li><b>Series folder</b> <code>{state.home}</code></li>
         </ul>
       </section>

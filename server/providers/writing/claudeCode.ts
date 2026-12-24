@@ -1,4 +1,4 @@
-// Claude Code, headless: `claude -p`. Uses the learner's own Claude sign-in or key; Lahlah Drama holds no key.
+// Claude Code, headless: `claude -p`. Uses the learner's own Claude sign-in or key; LahLah Drama holds no key.
 //
 // Flags checked against `claude --help` (Claude Code 2.1.329, 20 Nov 2026):
 //   -p/--print, --output-format json, --system-prompt, --tools "" (no built-in tools),

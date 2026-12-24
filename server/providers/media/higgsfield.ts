@@ -1,5 +1,5 @@
 // Higgsfield through its official command-line tool (`higgsfield`, also `hf`). The learner signs in
-// once with `higgsfield auth login`; Lahlah Drama never sees a key. This is the same account the
+// once with `higgsfield auth login`; LahLah Drama never sees a key. This is the same account the
 // Higgsfield tools in Claude use, and the same clips LahLah Video lays out from a hand-off file.
 //
 // VERIFIED on 20 Nov 2026 with higgsfield 1.2.2, read-only commands only (no job was created):

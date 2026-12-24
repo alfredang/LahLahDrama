@@ -1,4 +1,4 @@
-// OpenAI Codex CLI, headless: `codex exec`. Uses the learner's own Codex sign-in; Lahlah Drama holds no key.
+// OpenAI Codex CLI, headless: `codex exec`. Uses the learner's own Codex sign-in; LahLah Drama holds no key.
 //
 // Flags checked against `codex exec --help` (codex-cli 0.169.0, 20 Nov 2026):
 //   --skip-git-repo-check, --ephemeral, -s/--sandbox read-only, --color never,

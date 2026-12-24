@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { checkContinuity, storySoFar, syncContinuity } from "../shared/continuity";
 import * as C from "../shared/courseCsv";
 import { parseCsv, toCsv } from "../shared/csv";
-import { buildPrompt, changedParts, identityPhrase, missingIdentity, parsePrompt, renderPrompt, resolveCharacter, resolveLocation } from "../shared/prompt";
+import { buildPrompt, changedParts, identityPhrase, missingIdentity, parsePrompt, renderPrompt, resolveCharacter, resolveLocation, videoPrompt } from "../shared/prompt";
 import { checkArc, checkShots, FIVE_PARTS } from "../shared/rules";
 import { redact } from "../server/env";
 import { higgsfieldArgs, mediaUrls } from "../server/providers/media/higgsfield";
@@ -16,6 +16,15 @@ series.locations = series.locations.map((l) => ({ ...l, backplate: `refs/bg-${l.
 const shots = sampleShots();
 
 describe("five-part prompts", () => {
+  it("sends the words spoken in the shot to a connected video tool, inside AUDIO", () => {
+    const script = sampleScript();
+    const darren = videoPrompt(series, buildPrompt(series, shots[3]), shots[3], script);
+    expect(parsePrompt(darren).audio).toMatch(/ON CAMERA, Darren.* says: "Thirty days, Mei Lin\. After that, the shop is sold\."/);
+    expect(parsePrompt(darren).avoid).toBe(parsePrompt(renderPrompt(buildPrompt(series, shots[3]).parts)).avoid);
+    expect(videoPrompt(series, buildPrompt(series, shots[1]), shots[1], script)).toContain("nobody's lips move");
+    // Nobody speaks in shot 1: the prompt stays as it was.
+    expect(videoPrompt(series, buildPrompt(series, shots[0]), shots[0], script)).toBe(renderPrompt(buildPrompt(series, shots[0]).parts));
+  });
   it("writes all five parts plus AUDIO and AVOID, in vertical 9:16", () => {
     const text = renderPrompt(buildPrompt(series, shots[1]).parts);
     for (const part of [...FIVE_PARTS, "AUDIO", "AVOID"]) expect(text).toContain(`${part}:`);

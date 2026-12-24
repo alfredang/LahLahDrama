@@ -75,7 +75,7 @@ export function ExportFlow({ series, n, onChanged, onGo }: { series: Series; n: 
       <header className="view-head">
         <div>
           <h2>Make the video</h2>
-          <p className="muted">Lahlah Drama writes it, Meta Muse films it, LahLah Video edits and publishes it. Shape: {shapeOf(series.format.aspect_ratio).label}.</p>
+          <p className="muted">LahLah Drama writes it, Meta Muse films it, LahLah Video edits and publishes it. Shape: {shapeOf(series.format.aspect_ratio).label}.</p>
         </div>
         <div className="seg" role="group" aria-label="What to make">
           <button className={all ? "" : "on"} aria-pressed={!all} onClick={() => setAll(false)}>Episode {n}</button>

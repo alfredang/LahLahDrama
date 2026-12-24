@@ -125,7 +125,7 @@ export function musePack(id: string, episodes: number[]): { file: string; files:
 const startHere = (series: Series, range: string, clips: number, first: string, aspect: string) => `${series.title}: ${range}. ${clips} clips to make in Meta Muse.
 
 THE WORKFLOW
-Lahlah Drama (done) -> Meta Muse -> Lahlah Drama -> LahLah Video -> YouTube, TikTok or Instagram
+LahLah Drama (done) -> Meta Muse -> LahLah Drama -> LahLah Video -> YouTube, TikTok or Instagram
 
 1. MAKE THE CLIPS IN MUSE
    Unzip this file. Then either:
@@ -139,10 +139,10 @@ Lahlah Drama (done) -> Meta Muse -> Lahlah Drama -> LahLah Video -> YouTube, Tik
       Show me each clip before you start the next one.
 
 2. SAVE EACH CLIP UNDER THE NAME IN ITS BLOCK
-   For example ${first}. The name tells Lahlah Drama which shot it is.
+   For example ${first}. The name tells LahLah Drama which shot it is.
 
 3. BRING THE CLIPS BACK
-   Lahlah Drama > Export > Add the finished clips. Choose them all at once.
+   LahLah Drama > Export > Add the finished clips. Choose them all at once.
 
 4. EDIT AND PUBLISH
    Press Open in LahLah Video. Shots with typed words and the end card are already on the timeline.

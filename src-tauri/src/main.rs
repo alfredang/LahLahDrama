@@ -1,4 +1,4 @@
-// The desktop shell. It starts the bundled Lahlah Drama server (the same code `npm start` runs,
+// The desktop shell. It starts the bundled LahLah Drama server (the same code `npm start` runs,
 // compiled into one program) on a free port on this computer, and shows it in a window.
 #![cfg_attr(all(not(debug_assertions), target_os = "windows"), windows_subsystem = "windows")]
 
@@ -31,7 +31,9 @@ fn search_path() -> String {
 }
 
 fn on_path(path: &str, name: &str) -> bool {
-    std::env::split_paths(path).any(|d| d.join(name).is_file())
+    // Windows installs command line tools as claude.exe or claude.cmd.
+    let names: &[&str] = if cfg!(windows) { &[".exe", ".cmd"] } else { &[""] };
+    std::env::split_paths(path).any(|d| names.iter().any(|ext| d.join(format!("{name}{ext}")).is_file()))
 }
 
 fn start_server(root: PathBuf, series: PathBuf, port: u16) -> std::io::Result<Child> {
@@ -54,13 +56,19 @@ fn start_server(root: PathBuf, series: PathBuf, port: u16) -> std::io::Result<Ch
     if on_path(&path, "codex") {
         cmd.env("LAHLAH_DEFAULT_IMAGE", "codex-image");
     }
+    // Without this, Windows opens a black console window beside the app.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
     cmd.spawn()
 }
 
 fn main() {
     let app = tauri::Builder::default()
         .setup(|app| {
-            let series = app.path().home_dir()?.join("Lahlah Drama");
+            let series = app.path().home_dir()?.join("LahLah Drama");
             std::fs::create_dir_all(&series)?;
             let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
             let child = start_server(app.path().resource_dir()?, series, port)?;
@@ -69,7 +77,7 @@ fn main() {
             let started = Instant::now();
             while TcpStream::connect(("127.0.0.1", port)).is_err() {
                 if started.elapsed() > Duration::from_secs(20) {
-                    return Err("The Lahlah Drama server did not start.".into());
+                    return Err("The LahLah Drama server did not start.".into());
                 }
                 std::thread::sleep(Duration::from_millis(80));
             }
@@ -77,7 +85,7 @@ fn main() {
             let downloads = app.path().download_dir()?;
             let url = format!("http://127.0.0.1:{port}/").parse()?;
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
-                .title("Lahlah Drama")
+                .title("LahLah Drama")
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(1100.0, 680.0)
                 .center()
@@ -103,7 +111,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building Lahlah Drama");
+        .expect("error while building LahLah Drama");
 
     app.run(|app, event| {
         if let RunEvent::Exit = event {

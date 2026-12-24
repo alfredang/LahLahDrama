@@ -162,7 +162,7 @@ export async function exportPack(id: string, n: number): Promise<{ dir: string; 
   w("AI-DISCLOSURE.txt", disclosureText(series, n, tools));
   w(
     "README.txt",
-    `${series.title}, Episode ${n}${ep.arc ? `: ${ep.arc.title}` : ""}. Rough cut pack from Lahlah Drama.
+    `${series.title}, Episode ${n}${ep.arc ? `: ${ep.arc.title}` : ""}. Rough cut pack from LahLah Drama.
 
 OPEN IT
 - LahLah Video: File > Open edit..., then choose lahlah-edit.json in this folder. The clips land in order.

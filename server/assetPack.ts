@@ -158,10 +158,10 @@ USE IT WITH CHATGPT (GPT-6.3 Astra)
 USE IT WITH META MUSE
 1. Unzip this file. Muse works from pictures and text, so attach those and not the ZIP.
 2. For each shot in BRIEF.md: attach the pictures it names, choose the shape, paste the prompt, make the clip.
-   To save time, use Export > Make the video > Save the Muse ZIP in Lahlah Drama: it holds only what an episode needs.
+   To save time, use Export > Make the video > Save the Muse ZIP in LahLah Drama: it holds only what an episode needs.
 
 BRING THE CLIPS BACK
-Save each clip under the name in the brief, for example ep01-shot-02.mp4. In Lahlah Drama open the shot
+Save each clip under the name in the brief, for example ep01-shot-02.mp4. In LahLah Drama open the shot
 under Prompts and press Add the finished clip, or add many at once with Export > Add the finished clips.
 
 Try one clip first, before you spend a day's allowance on a whole episode.

@@ -1,10 +1,10 @@
 {
   "name": "lahlah-drama",
-  "productName": "Lahlah Drama",
+  "productName": "LahLah Drama",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Lahlah Drama: plan, write and generate a long vertical micro drama series, episode by episode, with the same characters and places throughout. Companion tool for the course Create Micro Drama with AI.",
+  "description": "LahLah Drama: plan, write and generate a long vertical micro drama series, episode by episode, with the same characters and places throughout. Companion tool for the course Create Micro Drama with AI.",
   "author": "Dr Alfred Ang, Tertiary Infotech Academy",
   "license": "MIT",
   "engines": {

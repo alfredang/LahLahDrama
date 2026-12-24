@@ -3,7 +3,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-// Renders the Lahlah Drama icon in the LahLah family style (same paper, white disc and ember ring
+// Renders the LahLah Drama icon in the LahLah family style (same paper, white disc and ember ring
 // as LahLah Voice's scripts/make_icon.swift): the drama masks in the ring, centred.
 // Usage: swift scripts/make_icon.swift <output.png> [--rounded]
 // App Store icons must be opaque and square. The macOS icon gets its own rounded shape.

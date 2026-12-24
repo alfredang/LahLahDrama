@@ -1,8 +1,8 @@
-# Lahlah Drama
+# LahLah Drama
 
 **Plan 100 episodes. Keep one face. Ship them one at a time.**
 
-Lahlah Drama is a small app that runs on your own computer and takes a vertical micro drama from a one-sentence premise to a rough cut pack, episode after episode, without the lead changing her shirt in episode 37.
+LahLah Drama is a small app that runs on your own computer and takes a vertical micro drama from a one-sentence premise to a rough cut pack, episode after episode, without the lead changing her shirt in episode 37.
 
 It is the companion tool for the two-day course **Create Micro Drama with AI** (TGS-2026066846, Tertiary Infotech Academy). It uses the course's words and the course's rules: the four-part logline, want / obstacle / flaw, hook / turn / cliffhanger, stakes that never fall, coverage = generate / imply / editor, the five-part prompt, and the Prompt Log.
 
@@ -13,9 +13,28 @@ It opens with two sample series:
 - **The Kueh Heiress** for Ondeh Days (a fictional kueh shop in Joo Chiat): the six-episode arc and the Episode 1 beat sheet, script and shot list from the course.
 - **The Last Cup**, a workplace drama about a job interview for a Sales Director. All six episodes are finished on paper: scenes, script, shots, storyboard and prompts, with the character sheets, places and storyboard frames already drawn. Take it straight to step 1 below.
 
+## Download
+
+[![Download for Mac (Apple silicon)](https://img.shields.io/badge/Download_for_Mac-Apple_silicon-111111?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/alfredang/LahLahDrama/releases/latest/download/LahLahDrama_aarch64.dmg)
+[![Download for Mac (Intel)](https://img.shields.io/badge/Download_for_Mac-Intel-555555?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/alfredang/LahLahDrama/releases/latest/download/LahLahDrama_x64.dmg)
+[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-10_%2F_11-0078D4?style=for-the-badge)](https://github.com/alfredang/LahLahDrama/releases/latest/download/LahLahDrama_x64-setup.exe)
+
+| Your computer | Download | Then |
+|---|---|---|
+| **Mac**, M1 or newer | [LahLahDrama_aarch64.dmg](https://github.com/alfredang/LahLahDrama/releases/latest/download/LahLahDrama_aarch64.dmg) | Open it and drag LahLah Drama into Applications |
+| **Mac**, Intel | [LahLahDrama_x64.dmg](https://github.com/alfredang/LahLahDrama/releases/latest/download/LahLahDrama_x64.dmg) | Open it and drag LahLah Drama into Applications |
+| **Windows** 10 or 11 | [LahLahDrama_x64-setup.exe](https://github.com/alfredang/LahLahDrama/releases/latest/download/LahLahDrama_x64-setup.exe) | Run it |
+
+The installers are not signed yet, so your computer asks once:
+
+- **Mac** (macOS 13 or newer): open the app, close the warning, then go to **System Settings > Privacy & Security** and press **Open Anyway**.
+- **Windows**: if *"Windows protected your PC"* appears, press **More info**, then **Run anyway**.
+
+Your series are kept in a folder called `LahLah Drama` in your home folder. The app works on its own with practice drafts and placeholder clips. For real writing and pictures, install [Claude Code](https://claude.com/claude-code) or [Codex](https://openai.com/codex/) and sign in.
+
 ## From story to published video
 
-**Lahlah Drama → Meta Muse → LahLah Video → YouTube, TikTok or Instagram.** Press **Export** for the five steps, for one episode or the whole series.
+**LahLah Drama → Meta Muse → LahLah Video → YouTube, TikTok or Instagram.** Press **Export** for the five steps, for one episode or the whole series.
 
 ![Make the video: check the pictures, film in Meta Muse, add the clips, edit in LahLah Video, publish](screenshot-export.png)
 
@@ -40,7 +59,7 @@ Muse has no public way in for another app, so step 2 is done by hand. The pack w
 
 ![Generate a series: a rough storyline, the number of episodes, the writer, the shape and the video tool](screenshot-generate.png)
 
-## Run it as a Mac app
+## Build the Mac app yourself
 
 You need [Rust](https://rustup.rs) and [Bun](https://bun.sh) as well as Node.js.
 
@@ -49,11 +68,11 @@ npm install
 npm run desktop:build
 ```
 
-The app is written to `src-tauri/target/release/bundle/macos/Lahlah Drama.app`. Drag it to Applications. It keeps your series in `~/Lahlah Drama`, and it picks Claude Code or Codex as the writer when it finds them. It is not notarised, so it is for the Mac it was built on.
+The app is written to `src-tauri/target/release/bundle/macos/LahLah Drama.app`. Drag it to Applications. It keeps your series in `~/LahLah Drama`, and it picks Claude Code or Codex as the writer when it finds them. It is not notarised, so it is for the Mac it was built on.
 
 ## Run it in the browser
 
-You need [Node.js 20 or newer](https://nodejs.org). Nothing else is required. Tested on macOS; the Windows path is written but not yet tested.
+You need [Node.js 20 or newer](https://nodejs.org). Nothing else is required. On Windows, use the installer above: running from source is untested there.
 
 ```bash
 git clone https://github.com/alfredang/LahLahDrama.git
@@ -67,7 +86,7 @@ Open <http://localhost:4747>. The series live in `workspace/` beside `package.js
 | Command | What it does |
 |---|---|
 | `npm start` | Runs the app on `http://localhost:4747` (set `PORT` to change it). |
-| `npm test` | 87 tests: the validation rules, prompts, continuity, CSV formats, the mock pipeline, the ZIP packs and the LahLah Video hand-off. |
+| `npm test` | 88 tests: the validation rules, prompts, continuity, CSV formats, the mock pipeline, the ZIP packs and the LahLah Video hand-off. |
 | `npm run demo` | Runs the whole mock pipeline for Episode 1 of the sample in the terminal. `npm run demo 2` does Episode 2. |
 | `npm run build` then `npm run serve` | Builds the browser app once and serves it without the live-reload layer. |
 | `npm run typecheck` | TypeScript check. |
@@ -149,7 +168,7 @@ Pick one provider per step in **Providers and safeguards**. Nothing is required:
 | Writing | **OpenAI API** | `POST /v1/responses`, needs `OPENAI_API_KEY` and `OPENAI_MODEL` | **Unverified**: no model id checked, no live call made |
 | Image, video, voice | **Mock media** | SVG stills, ffmpeg clips with the shot number and safe-zone bands, WAV tones | **Tested end to end** |
 | Image | **Codex** | The image tool built into `codex exec`. About a minute a picture, on your ChatGPT plan | **Run live**: every picture in The Last Cup |
-| Video | **Higgsfield MCP** | Claude Code calls `https://mcp.higgsfield.ai/mcp`. Connect it once in **Providers and safeguards**. Quotes come from the Higgsfield CLI | **Run live** on one shot: 4 seconds at 480p, 80 seconds to make, 12 credits as quoted |
+| Video | **Higgsfield MCP** | Claude Code calls `https://mcp.higgsfield.ai/mcp`. Connect it once in **Providers and safeguards**. Quotes come from the Higgsfield CLI | **Run live** on the four filmed shots of The Kueh Heiress, Episode 1: 4 to 10 seconds at 480p, about 90 seconds each to make, 87 credits as quoted |
 | Video | **Meta Muse or Gemini, by hand** | The Muse ZIP, or **Copy and open** on a prompt, then add the finished clips | The app cannot see their cost or limits |
 | Video | **Seedance 2.5 on Higgsfield** | Higgsfield CLI: `higgsfield generate create seedance_2_5 --prompt ... --aspect_ratio 9:16 --duration N --resolution 720p --mode omni_reference --image-references <sheet> <backplate> --wait --json` | Model id, params and cost quotes **checked** with read-only commands. **No job run**: see below |
 | Image | **Higgsfield image** | Higgsfield CLI, `gpt_image_2_6` by default | Model id and cost quote checked. **No job run** |
@@ -164,13 +183,13 @@ These were run with Higgsfield CLI 1.2.2, and none of them creates a job or spen
 - `higgsfield model get seedance_2_5` gives the params used here: `aspect_ratio` (9:16 allowed), `duration` (whole seconds), `resolution` (480p, 720p, 1080p, 4k), `mode` (`t2v` takes no references; `omni_reference` needs at least one), `image_references`.
 - `higgsfield generate cost seedance_2_5 --prompt ... --duration 5 --aspect_ratio 9:16 --resolution 720p --json` answered `{"credits": 35}`. 4 s quoted 28, 10 s quoted 70, 480p at 5 s quoted 15. A duration of 3 is refused: the minimum is 4 seconds, so a 3-second hook is generated at 4 and trimmed in the edit.
 
-**Not verified:** `generate create` in the CLI. The one paid shot went through the Higgsfield MCP instead, so the shape of its `--wait --json` reply is unknown. The adapter looks for any media link in whatever JSON comes back, and tells you to download the clip by hand if it finds none. Treat the first real batch as a test: generate **one** shot.
+**Not verified:** `generate create` in the CLI. The paid shots went through the Higgsfield MCP instead, so the shape of its `--wait --json` reply is unknown. The adapter looks for any media link in whatever JSON comes back, and tells you to download the clip by hand if it finds none. Treat the first real batch as a test: generate **one** shot.
 
 Higgsfield needs PNG, JPG or WebP references. The mock character sheets are SVG and are skipped by Higgsfield, so make real sheets with Higgsfield image before you generate video with it.
 
 ### Setting up a real provider
 
-- **Claude Code or Codex**: install it and sign in as usual. Lahlah Drama finds it on your PATH and holds no key.
+- **Claude Code or Codex**: install it and sign in as usual. LahLah Drama finds it on your PATH and holds no key.
 - **Higgsfield and Seedance 2.5**: install the Higgsfield CLI, run `higgsfield auth login`, then switch on **Allow paid generation** in the app.
 - **API keys**: copy `.env.example` to `.env` and fill in only what you use. `.env` is git-ignored.
 
@@ -189,13 +208,13 @@ This is the same route LahLah Video uses: Higgsfield is reached with the learner
 
 ## What does not work yet
 
-- Only one paid shot has been made, through the Higgsfield MCP. A whole episode has not been filmed. The two APIs and the Higgsfield CLI adapters are built but untested on a live job.
+- Only four paid shots have been made, one at a time through the Higgsfield MCP at 480p. 720p and a whole batch in one run are untried. The two APIs and the Higgsfield CLI adapters are built but untested on a live job.
 - The direct Seedance API is a stub.
 - The mock writer writes scaffolding, not story. Its arc rows are marked `DRAFT:` and are there to be rewritten.
 - There is no in-app video editor. The rough cut is a preview; finish in LahLah Video or CapCut.
 - A clip that is shorter than its shot leaves the captions after it early. Ask Muse for the length in the prompt.
 - Voice lines are one file per speaker per episode, not one per line.
-- Windows: the code avoids POSIX-only calls, but it has only been run on macOS.
+- Windows: each release is installed and started on a clean Windows machine before it is published. Writing with Claude Code or Codex, and the hand-off to LahLah Video, have not been tried on Windows.
 
 ## Layout
 
@@ -226,8 +245,8 @@ To add a provider, write one file in `server/providers/` that implements `Writin
 
 ## Credit and licence
 
-**Inspired by [DramaClaw](https://github.com/dramaclaw/dramaclaw)**, a self-hostable production line for AI drama (Python and FastAPI back end, React canvas front end, Docker). Lahlah Drama borrows its workflow ideas: a series pipeline in separate, resumable stages (ingest, plan, produce, deliver), an asset library that gives characters and places one stable identity across episodes, and providers you can swap.
+**Inspired by [DramaClaw](https://github.com/dramaclaw/dramaclaw)**, a self-hostable production line for AI drama (Python and FastAPI back end, React canvas front end, Docker). LahLah Drama borrows its workflow ideas: a series pipeline in separate, resumable stages (ingest, plan, produce, deliver), an asset library that gives characters and places one stable identity across episodes, and providers you can swap.
 
-DramaClaw is published under the **Elastic License 2.0** (`LICENSES/Elastic-2.0.txt` in its repository, read on 20 Nov 2026 at commit `f0d0b66`). That licence allows use and modification with conditions, and its README asks for a "Powered by DramaClaw" mark on products built from its code. **No DramaClaw code, prompt, schema or asset is used here.** Lahlah Drama is original code, written from the course material, and none of DramaClaw's code was run. DramaClaw and its marks belong to their owners; this project is not affiliated with it.
+DramaClaw is published under the **Elastic License 2.0** (`LICENSES/Elastic-2.0.txt` in its repository, read on 20 Nov 2026 at commit `f0d0b66`). That licence allows use and modification with conditions, and its README asks for a "Powered by DramaClaw" mark on products built from its code. **No DramaClaw code, prompt, schema or asset is used here.** LahLah Drama is original code, written from the course material, and none of DramaClaw's code was run. DramaClaw and its marks belong to their owners; this project is not affiliated with it.
 
-Lahlah Drama is MIT licensed (see `LICENSE`). Built by Dr Alfred Ang and Tertiary Infotech Academy. Higgsfield, Seedance, Claude, Codex, CapCut, TikTok and YouTube are trademarks of their owners.
+LahLah Drama is MIT licensed (see `LICENSE`). Built by Dr Alfred Ang and Tertiary Infotech Academy. Higgsfield, Seedance, Claude, Codex, CapCut, TikTok and YouTube are trademarks of their owners.

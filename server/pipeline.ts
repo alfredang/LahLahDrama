@@ -8,7 +8,7 @@ import * as D from "../shared/draft";
 import { resolutionOf, shapeOf } from "../shared/frame";
 import { isCard } from "../shared/scenes";
 import { panelImagePrompt } from "../shared/studio";
-import { DISCLOSURE_ROW, SHEET_ASPECT, backplatePrompt, buildPrompt, changedParts, characterSheetPrompt, missingIdentity, renderPrompt, resolveCharacter, resolveLocation } from "../shared/prompt";
+import { DISCLOSURE_ROW, SHEET_ASPECT, backplatePrompt, buildPrompt, changedParts, characterSheetPrompt, missingIdentity, renderPrompt, resolveCharacter, resolveLocation, videoPrompt } from "../shared/prompt";
 import * as R from "../shared/rules";
 import type { ArcEpisode, BatchEstimate, Beat, CheckResult, EdlRow, JobPlan, PromptLogRow, PromptParts, Script, Series, Shot, ShotPrompt } from "../shared/types";
 import { PROMPT_PART_LABELS, pad2 } from "../shared/types";
@@ -280,7 +280,7 @@ function plan(id: string, n: number, scope: Scope, only?: string[]): Planned[] {
       if (v > 1 && !p.pending_change) throw new Error(`Shot ${p.shot}: change ONE part of the prompt before you generate version ${v}.`);
       out.push({
         kind: "video", target: key, provider: series.providers.video, seconds: p.duration_sec, credits: null, note: `Shot ${p.shot} v${v}, ${p.duration_sec} s`, logShot: key, version: v, change: v > 1 ? p.pending_change ?? "" : "",
-        job: { kind: "video", label: `Shot ${p.shot} v${v}`, prompt: renderPrompt(p.parts), references: p.references.map((r) => W.inside(id, r)), seconds: p.duration_sec, aspect, outBase: path.join(assets, `shot-${pad2(p.shot)}-v${v}`) },
+        job: { kind: "video", label: `Shot ${p.shot} v${v}`, prompt: videoPrompt(series, p, ep.shots.find((s) => s.shot === p.shot), ep.script), references: p.references.map((r) => W.inside(id, r)), seconds: p.duration_sec, aspect, outBase: path.join(assets, `shot-${pad2(p.shot)}-v${v}`) },
         after: () => {
           const cur = W.loadEpisode(id, n).prompts;
           W.savePrompts(id, n, cur.map((x) => (x.shot === p.shot ? { ...x, pending_change: undefined, generated_parts: x.parts } : x)));

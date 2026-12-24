@@ -97,7 +97,7 @@ export function App() {
     return (
       <div className="splash">
         <span className="mark big" />
-        <h1>Lahlah Drama</h1>
+        <h1>LahLah Drama</h1>
         <Status a={a} />
       </div>
     );
@@ -140,7 +140,7 @@ export function App() {
       <header className="topbar">
         <div className="brand">
           <span className="mark" />
-          <span className="brand-name">Lahlah Drama</span>
+          <span className="brand-name">LahLah Drama</span>
         </div>
         <select className="series-pick" aria-label="Series" value={id} onChange={(e) => go({ id: e.target.value, ep: 1 })}>
           {state.series.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}

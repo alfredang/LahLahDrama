@@ -1,5 +1,5 @@
 // Read and write the course's own file formats (labs 1 to 5 of "Create Micro Drama with AI"),
-// so a learner's lab files open in Lahlah Drama and the app's files pass the lab checkers.
+// so a learner's lab files open in LahLah Drama and the app's files pass the lab checkers.
 import { parseCsv, parseRecords, recordsToCsv, toCsv } from "./csv";
 import { fmtTime } from "./rules";
 import type { ArcEpisode, Beat, Character, CharacterRole, Coverage, EdlRow, FormatSheet, Logline, PromptLogRow, Script, ScriptLine, Shot } from "./types";

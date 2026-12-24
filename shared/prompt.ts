@@ -73,6 +73,23 @@ export function renderPrompt(parts: PromptParts): string {
     .join(" ");
 }
 
+/** Who says what in this shot, in the words of the script, and whether we see them say it. */
+function spokenDirections(series: Series, p: ShotPrompt, shot: Shot | undefined, script: Script | null): string[] {
+  return (shot ? spokenIn(script, shot) : []).map((l) => {
+    const name = l.speaker.split(",")[0].trim();
+    const voice = series.characters.find((c) => c.name.toLowerCase().includes(name.toLowerCase()));
+    const how = voice?.voice.direction ? ` (${voice.voice.direction})` : "";
+    if (l.kind === "VO") return `VOICE-OVER, nobody's lips move, ${name}${how}: "${l.text}"`;
+    return voice && voice.id === p.character ? `ON CAMERA, ${name}${how} says: "${l.text}"` : `HEARD FROM OFF SCREEN, ${name}${how}: "${l.text}"`;
+  });
+}
+
+/** The prompt a connected video tool gets: the five parts, with the shot's script lines inside AUDIO. */
+export function videoPrompt(series: Series, p: ShotPrompt, shot: Shot | undefined, script: Script | null): string {
+  const spoken = spokenDirections(series, p, shot, script);
+  return renderPrompt(spoken.length ? { ...p.parts, audio: [p.parts.audio, ...spoken].filter(Boolean).join(". ") } : p.parts);
+}
+
 /** Video tools make clips of 4 seconds or more, so a 3-second hook is made longer and trimmed in the edit. */
 export const MIN_CLIP_SEC = 4;
 /**
@@ -82,13 +99,7 @@ export const MIN_CLIP_SEC = 4;
 export function videoMessage(series: Series, p: ShotPrompt, shot: Shot | undefined, script: Script | null, attached: { frame?: boolean; sheet?: boolean; place?: boolean }): string {
   const who = series.characters.find((c) => c.id === p.character);
   const pictures = [attached.frame && "the storyboard frame for the composition", attached.sheet && `the character sheet for the ${who?.noun || "person"}`, attached.place && "the location picture for the place"].filter(Boolean);
-  const spoken = (shot ? spokenIn(script, shot) : []).map((l) => {
-    const name = l.speaker.split(",")[0].trim();
-    const voice = series.characters.find((c) => c.name.toLowerCase().includes(name.toLowerCase()));
-    const how = voice?.voice.direction ? ` (${voice.voice.direction})` : "";
-    if (l.kind === "VO") return `VOICE-OVER, nobody's lips move, ${name}${how}: "${l.text}"`;
-    return voice && voice.id === who?.id ? `ON CAMERA, ${name}${how} says: "${l.text}"` : `HEARD FROM OFF SCREEN, ${name}${how}: "${l.text}"`;
-  });
+  const spoken = spokenDirections(series, p, shot, script);
   return [
     `Create one ${shapeOf(series.format.aspect_ratio).words} video, ${Math.max(MIN_CLIP_SEC, p.duration_sec)} seconds, with sound.`,
     pictures.length ? `Use the attached pictures: ${pictures.join(", ")}. Keep the face, hair and clothes exactly the same.` : "",

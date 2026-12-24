@@ -1,4 +1,4 @@
-// Lahlah Drama: one local process. It serves the browser app and the API on 127.0.0.1.
+// LahLah Drama: one local process. It serves the browser app and the API on 127.0.0.1.
 //   npm start            -> app with live reload (Vite middleware)
 //   npm run build && npm run serve -> serves the built app from dist/
 import fs from "node:fs";
@@ -47,7 +47,7 @@ async function main() {
   const server = http.createServer(async (req, res) => {
     if (!local(req)) {
       res.writeHead(403, { "content-type": "text/plain" });
-      res.end("Lahlah Drama only answers this computer.");
+      res.end("LahLah Drama only answers this computer.");
       return;
     }
     const url = new URL(req.url ?? "/", `http://${HOST}`);
@@ -80,7 +80,7 @@ async function main() {
       }
     });
     server.listen(port, HOST, () => {
-      log(`\nLahlah Drama is running: http://localhost:${port}`);
+      log(`\nLahLah Drama is running: http://localhost:${port}`);
       log(`Series folder: ${home()}`);
       if (loaded.length) log(`Read from .env: ${loaded.join(", ")} (names only; values stay in memory)`);
       log("Press Ctrl+C to stop.\n");

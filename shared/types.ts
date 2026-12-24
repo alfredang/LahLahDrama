@@ -1,4 +1,4 @@
-// Data model of Lahlah Drama. The vocabulary follows the course "Create Micro Drama with AI"
+// Data model of LahLah Drama. The vocabulary follows the course "Create Micro Drama with AI"
 // (TGS-2026066846): logline in four parts, want / obstacle / flaw, hook / turn / cliffhanger,
 // stakes 1 to 5, coverage = generate | imply | editor, five-part prompts, the Prompt Log.
 
