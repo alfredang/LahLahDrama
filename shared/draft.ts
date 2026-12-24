@@ -171,7 +171,9 @@ export function shotsBrief(series: Series, arc: ArcEpisode, beats: Beat[], scrip
     "- ONE character and ONE action per shot. Two people talking is two single shots. Never write 'then', 'and then' or ';' in an action.",
     "- coverage is one of: generate (the video model makes it), imply (sound or a reaction tells it), editor (built in the editor).",
     "- Anything with readable text is coverage = editor: notices, signs, phone screens, waveforms, title cards, the end card.",
-    "- At least one shot is imply or editor. framing is ECU, CU, MCU, MS, WS or insert.",
+    "- At least one shot is imply or editor, and at least two thirds of the shots are generate: this is a filmed drama. Use editor for two shots at most.",
+    "- Tell the story with faces, hands and objects. In a generate shot never mention lettering, a notice, a sign, a document's words or a screen: show the person's reaction to it instead.",
+    "- framing is ECU, CU, MCU, MS, WS or insert.",
     "- character is the id of the one bible character in frame, or \"\".",
     'OUTPUT: {"shots":[{"shot":1,"start_sec":0,"end_sec":3,"framing":"ECU","subject":"","action":"","location":"","sound":"","coverage":"generate","character":""}]}',
   ].join("\n");

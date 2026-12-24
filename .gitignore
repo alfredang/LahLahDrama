@@ -25,3 +25,8 @@ Thumbs.db
 
 # Source material a project was derived from
 **/reference/
+
+# desktop build
+src-tauri/target/
+src-tauri/binaries/
+src-tauri/gen/

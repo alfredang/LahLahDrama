@@ -1,4 +1,4 @@
-import type { BatchEstimate, CheckResult, Continuity, Episode, ProviderInfo, Season, Series, Settings } from "../shared/types";
+import type { AutopilotRun, BatchEstimate, CheckResult, Continuity, Episode, ProviderInfo, Season, Series, Settings } from "../shared/types";
 
 export interface AppState {
   series: { id: string; title: string; episodes: number; client: string }[];
@@ -51,6 +51,21 @@ export const api = {
   episode: (id: string, n: number) => call<EpisodeView>("GET", ep(id, n)),
   put: (id: string, n: number, what: "beats" | "script" | "shots" | "edl" | "log", value: unknown) => call<EpisodeView>("PUT", `${ep(id, n)}/${what}`, { [what]: value }),
   post: (id: string, n: number, pathPart: string, data: unknown = {}) => call<EpisodeView>("POST", `${ep(id, n)}/${pathPart}`, data),
+  generateBible: (id: string, premise: string) => call<SeriesView>("POST", `/api/series/${id}/bible/generate`, { premise }),
+  generateRefSet: (id: string, characterId: string) => call<SeriesView>("POST", `/api/series/${id}/characters/${characterId}/refset`, {}),
+  autopilot: (q: Record<string, unknown>) => call<{ id: string }>("POST", "/api/autopilot", q),
+  autopilotStatus: (id: string) => call<{ run: AutopilotRun | null }>("GET", `/api/series/${id}/autopilot`),
+  autopilotDo: (id: string, what: "stop" | "resume" | "film", data: unknown = {}) => call<{ run: AutopilotRun | null }>("POST", `/api/series/${id}/autopilot/${what}`, data),
+  higgsfieldLogin: () => call<{ ok: boolean }>("POST", "/api/higgsfield/login", {}),
+  openSite: (site: "gemini" | "meta") => call<{ ok: boolean }>("POST", `/api/open/${site}`, {}),
+  openRefs: (id: string) => call<{ ok: boolean }>("POST", `/api/series/${id}/refs/open`, {}),
+  addClip: async (id: string, n: number, shot: number, tool: string, f: File) => {
+    const res = await fetch(`${ep(id, n)}/clip/${shot}?tool=${tool}`, { method: "POST", headers: { "content-type": f.type || "video/mp4" }, body: f });
+    const json = (await res.json()) as EpisodeView & { error?: string };
+    if (!res.ok) throw new Error(json.error ?? `The server answered ${res.status}.`);
+    return json;
+  },
+  undoAgent: (id: string) => call<{ restored: number }>("POST", `/api/series/${id}/agent/undo`, {}),
   estimate: (id: string, n: number, scope: string, only?: string[]) => call<BatchEstimate>("POST", `${ep(id, n)}/estimate`, { scope, only }),
   file: (id: string, rel: string) => `/files/${id}/${rel.split("/").map(encodeURIComponent).join("/")}`,
 };

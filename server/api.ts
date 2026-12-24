@@ -9,10 +9,14 @@ import type { ArcEpisode, Continuity, EdlRow, PromptLogRow, PromptParts, Script,
 import { redact } from "./env";
 import { exportPack } from "./exportPack";
 import * as P from "./pipeline";
+import * as Auto from "./autopilot";
+import * as S from "./studio";
+import { mcpLogin } from "./providers/media/higgsfieldMcp";
+import { agentChat, agentUndo } from "./agent";
 import { higgsfieldCredits } from "./providers/media/higgsfield";
 import { ffmpegAvailable } from "./providers/media/mock";
 import { providerInfos } from "./providers/registry";
-import { toolVersion } from "./run";
+import { run, toolVersion } from "./run";
 import { SAMPLE_ID, newSeries, seedSample } from "./sample";
 import * as W from "./workspace";
 
@@ -37,6 +41,24 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
     throw new HttpError(400, "The request was not valid JSON.");
   }
 }
+
+/** The raw bytes of a dropped clip. */
+async function clipBody(req: IncomingMessage): Promise<{ ext: string; data: Buffer }> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > 300_000_000) throw new HttpError(413, "That clip is larger than 300 MB.");
+    chunks.push(c as Buffer);
+  }
+  const data = Buffer.concat(chunks);
+  if (data.subarray(4, 8).toString("latin1") === "ftyp") return { ext: data.subarray(8, 10).toString("latin1") === "qt" ? "mov" : "mp4", data };
+  if (data.subarray(0, 4).toString("hex") === "1a45dfa3") return { ext: "webm", data };
+  throw new HttpError(400, "That file is not an MP4, MOV or WebM video.");
+}
+/** Pages the app may open in the browser. A fixed list, so a request can never open anything else. */
+const SITES: Record<string, string> = { gemini: "https://gemini.google.com/app", meta: "https://www.meta.ai/" };
+const openOutside = (target: string) => run(process.platform === "win32" ? "explorer" : process.platform === "darwin" ? "open" : "xdg-open", [target], { timeoutMs: 10_000 });
 
 function seriesView(id: string) {
   const series = W.loadSeries(id);
@@ -138,11 +160,23 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
     if (a === "sample" && id === "reset" && method === "POST") return seedSample(true), json({ id: SAMPLE_ID }), true;
     if (a === "higgsfield" && id === "credits" && method === "GET") return json({ credits: await higgsfieldCredits() }), true;
 
+    if (a === "open" && id && method === "POST") {
+      if (!Object.hasOwn(SITES, id)) throw new HttpError(404, "Not found.");
+      await openOutside(SITES[id]);
+      return json({ ok: true }), true;
+    }
+    if (a === "higgsfield" && id === "login" && method === "POST") return json({ ok: await mcpLogin() }), true;
+    if (a === "autopilot" && !id && method === "POST") {
+      const q = await body(req);
+      if (q.allow_paid === true) W.saveSettings({ allow_paid: true });
+      return json({ id: Auto.startNew(q) }), true;
+    }
+
     if (a === "series" && !id && method === "POST") {
       const q = await body(req);
       const title = String(q.title ?? "").trim();
       if (!title) throw new HttpError(400, "Give the series a title.");
-      const s = newSeries(title, clamp(q.episodes, 5, 100, 6), clamp(q.length, 45, 180, 60));
+      const s = newSeries(title, clamp(q.episodes, 1, 100, 6), clamp(q.length, 45, 180, 60));
       return json({ id: s.id }), true;
     }
     if (a !== "series" || !id) throw new HttpError(404, "Not found.");
@@ -166,6 +200,36 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
       W.saveContinuity(id, (await body(req)).continuity as Continuity);
       return json(seriesView(id)), true;
     }
+    if (b === "autopilot") {
+      if (method === "GET") return json({ run: Auto.autopilotStatus(id) }), true;
+      const q = await body(req);
+      if (c === "stop") Auto.stop(id);
+      else if (c === "resume") Auto.resume(id);
+      else if (c === "film") Auto.film(id, Number(q.count), Number(q.credits));
+      else throw new HttpError(404, "Not found.");
+      return json({ run: Auto.autopilotStatus(id) }), true;
+    }
+    if (b === "refs" && c === "open" && method === "POST") {
+      await openOutside(W.inside(id, "refs"));
+      return json({ ok: true }), true;
+    }
+    if (b === "bible" && c === "generate" && method === "POST") {
+      const r = await S.generateBible(id, String((await body(req)).premise ?? ""));
+      return json({ ...seriesView(id), by: r.by }), true;
+    }
+    if (b === "characters" && c && d === "refset" && method === "POST") {
+      const r = await S.generateRefSet(id, c);
+      return json({ ...seriesView(id), by: r.by }), true;
+    }
+    if (b === "agent" && !c && method === "POST") {
+      // Starting an agent is the one thing only this app's own page may ask for.
+      const origin = req.headers.origin;
+      if (origin && new URL(origin).host !== req.headers.host) throw new HttpError(403, "Not allowed.");
+      if (!String(req.headers["content-type"] ?? "").includes("application/json")) throw new HttpError(415, "Send JSON.");
+      await agentChat(id, await body(req), res);
+      return true;
+    }
+    if (b === "agent" && c === "undo" && method === "POST") return json({ restored: agentUndo(id) }), true;
     if (b === "arc" && c === "generate" && method === "POST") {
       const q = await body(req);
       const r = await P.generateArc(id, Number(q.count), q.keep !== false);
@@ -187,6 +251,11 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
     if (b === "episodes" && c) {
       const n = Number(c);
       W.episodeDir(id, n); // validates the number
+      if (d === "clip" && e && method === "POST") {
+        const { ext, data } = await clipBody(req);
+        P.addClip(id, n, Number(e), { gemini: "Gemini", meta: "Meta AI" }[url.searchParams.get("tool") ?? ""] ?? "Imported", ext, data);
+        return json(episodeView(id, n)), true;
+      }
       const q = method === "GET" ? {} : await body(req);
       if (!d && method === "GET") return json(episodeView(id, n)), true;
       if (method === "PUT") {
@@ -203,6 +272,8 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
         if (d === "beats" && e === "generate") extra = { by: (await P.generateBeats(id, n)).by };
         else if (d === "script" && e === "generate") extra = { by: (await P.generateScript(id, n)).by };
         else if (d === "shots" && e === "generate") extra = { by: (await P.generateShots(id, n)).by };
+        else if (d === "storyboard" && e === "generate") extra = { by: (await S.generateStoryboard(id, n)).by };
+        else if (d === "prompts" && e === "polish") extra = await S.polishPrompts(id, n);
         else if (d === "prompts" && e === "build") extra = { kept: P.buildPrompts(id, n).kept };
         else if (d === "prompts" && e === "refine") P.refinePrompt(id, n, Number(q.shot), String(q.part) as keyof PromptParts, String(q.value ?? ""));
         else if (d === "estimate") {
@@ -228,5 +299,5 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
 }
 
 const clamp = (v: unknown, lo: number, hi: number, dflt: number) => (Number.isFinite(Number(v)) && v !== "" && v !== null && v !== undefined ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : dflt);
-const scope = (v: unknown): P.Scope => (v === "refs" || v === "voices" ? v : "shots");
+const scope = (v: unknown): P.Scope => (v === "refs" || v === "voices" || v === "views" || v === "board" ? v : "shots");
 const only = (v: unknown): string[] | undefined => (Array.isArray(v) && v.length ? v.map(String) : undefined);

@@ -85,6 +85,11 @@ async function main() {
       log("Press Ctrl+C to stop.\n");
     });
   };
+  // Started by the desktop app: stop when the app goes away, however it went.
+  if (process.env.LAHLAH_WATCH_STDIN) {
+    process.stdin.on("end", () => process.exit(0));
+    process.stdin.resume();
+  }
   listen(wanted, 5);
 }
 

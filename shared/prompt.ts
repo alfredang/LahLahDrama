@@ -51,7 +51,7 @@ export function buildPrompt(series: Series, shot: Shot): ShotPrompt {
   const loc = resolveLocation(shot, series.locations);
   const framing = FRAMING[shot.framing.trim().toLowerCase()] ?? `${shot.framing.trim() || "medium shot"}, static camera`;
   const others = series.characters.filter((x) => x.id !== c?.id).length > 0;
-  const avoid = [series.style.avoid, c ? "a second person, a change of outfit" : others ? "people in frame" : ""].filter(Boolean).join(", ");
+  const avoid = [series.style.avoid.trim().replace(/[.,;\s]+$/, ""), c ? "a second person, a change of outfit" : others ? "people in frame" : ""].filter(Boolean).join(", ");
   const parts: PromptParts = {
     shot_type: `${framing}, vertical ${series.format.aspect_ratio || "9:16"}`,
     subject: c ? `${identityPhrase(c)}. In this shot: ${shot.subject.trim()}` : shot.subject.trim(),

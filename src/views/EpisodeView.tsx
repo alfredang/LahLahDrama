@@ -5,7 +5,8 @@ import { spokenWords, wordLimit } from "../../shared/rules";
 import type { BatchEstimate, Beat, EdlRow, PromptLogRow, PromptParts, ScriptLine, Series, Shot, ShotPrompt } from "../../shared/types";
 import { PROMPT_PART_LABELS, epDir } from "../../shared/types";
 import { api, type EpisodeView as EpView } from "../api";
-import { Checks, FilePick, Grid, Media, Status, useAction, type Col } from "../ui";
+import { copyText, editing } from "../clipboard";
+import { Checks, FilePick, Grid, Media, Status, useAction, writerName, type Col } from "../ui";
 
 const STEPS = ["Beats", "Script", "Shots", "Prompts", "Generate and log", "Edit list and export"] as const;
 const BEAT_COLS: Col<Beat>[] = [
@@ -29,10 +30,11 @@ const EDL_COLS: Col<EdlRow>[] = [
   { key: "continuity_fix", label: "Continuity fix", width: "28%" },
 ];
 
-export function EpisodeView({ series, n, onSeriesChanged }: { series: Series; n: number; onSeriesChanged: () => void }) {
+export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Series; n: number; steps: number[]; onSeriesChanged: () => void }) {
   const id = series.id;
   const [v, setV] = useState<EpView | null>(null);
-  const [step, setStep] = useState(0);
+  const [picked, setStep] = useState(0);
+  const step = steps.includes(picked) ? picked : steps[0]; // each left-panel tab shows its own steps
   const [beats, setBeats] = useState<Beat[]>([]);
   const [lines, setLines] = useState<ScriptLine[]>([]);
   const [shots, setShots] = useState<Shot[]>([]);
@@ -40,6 +42,10 @@ export function EpisodeView({ series, n, onSeriesChanged }: { series: Series; n:
   const [dirty, setDirty] = useState("");
   const [est, setEst] = useState<{ e: BatchEstimate; scope: string; only?: string[] } | null>(null);
   const a = useAction();
+  useEffect(() => {
+    editing.dirty = !!dirty;
+    return () => void (editing.dirty = false);
+  }, [dirty]);
 
   const take = (x: EpView) => {
     setV(x);
@@ -51,7 +57,6 @@ export function EpisodeView({ series, n, onSeriesChanged }: { series: Series; n:
   };
   useEffect(() => {
     setV(null);
-    setStep(0);
     a.run("Opening the episode", async () => take(await api.episode(id, n)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, n]);
@@ -64,7 +69,7 @@ export function EpisodeView({ series, n, onSeriesChanged }: { series: Series; n:
   const title = `${series.title.toUpperCase()} · EPISODE ${n} · ${(ep.arc?.title ?? "").toUpperCase()}`;
   const words = spokenWords({ title, lines });
   const done = [ep.beats.length > 0, !!ep.script, ep.shots.length > 0, ep.prompts.length > 0, ep.log.some((r) => r.accepted.toLowerCase() === "yes"), ep.exported.length > 0];
-  const writerLabel = series.providers.writing === "mock" ? "mock writer" : series.providers.writing;
+  const writerLabel = series.providers.writing === "mock" ? "the mock writer" : writerName(series.providers.writing);
 
   const ask = (scope: string, only?: string[]) => a.run("Checking the cost", async () => setEst({ e: await api.estimate(id, n, scope, only), scope, only }));
   const confirm = () => {
@@ -94,10 +99,10 @@ export function EpisodeView({ series, n, onSeriesChanged }: { series: Series; n:
         </div>
       </header>
       <nav className="steps" aria-label="Episode steps">
-        {STEPS.map((s, i) => (
-          <button key={s} className={`${i === step ? "on" : ""}${done[i] ? " done" : ""}`} onClick={() => setStep(i)} aria-current={i === step ? "step" : undefined}>
+        {steps.map((i) => (
+          <button key={i} className={`${i === step ? "on" : ""}${done[i] ? " done" : ""}`} onClick={() => setStep(i)} aria-current={i === step ? "step" : undefined}>
             <span className="n">{i + 1}</span>
-            {s}
+            {STEPS[i]}
           </button>
         ))}
       </nav>
@@ -115,7 +120,7 @@ export function EpisodeView({ series, n, onSeriesChanged }: { series: Series; n:
               <FilePick label="Import CSV" accept=".csv" onText={(t) => a.run("Importing", async () => (await api.importCsv(id, "beats", t, n), take(await api.episode(id, n)), "Beat sheet imported."))} />
               <a className="ghost small button" href={api.csvUrl(id, "beats", n)}>Export CSV</a>
               <button className="ghost" disabled={!!a.busy || !ep.arc} onClick={() => act("Writing the beat sheet", () => api.post(id, n, "beats/generate"), (x) => `Beat sheet drafted by ${x.by}.`)}>
-                Draft with the {writerLabel}
+                Draft with {writerLabel}
               </button>
               <button className="primary" disabled={dirty !== "beats"} onClick={() => act("Saving", () => api.put(id, n, "beats", beats), () => "Saved to beat-sheet.csv.")}>
                 Save
@@ -137,7 +142,7 @@ export function EpisodeView({ series, n, onSeriesChanged }: { series: Series; n:
               <FilePick label="Import script.txt" accept=".txt" onText={(t) => a.run("Importing", async () => (await api.importCsv(id, "script", t, n), take(await api.episode(id, n)), "Script imported."))} />
               <a className="ghost small button" href={api.csvUrl(id, "script", n)}>Export script.txt</a>
               <button className="ghost" disabled={!!a.busy || !ep.beats.length} onClick={() => act("Writing the script", () => api.post(id, n, "script/generate"), (x) => `Script drafted by ${x.by}.`)}>
-                Draft with the {writerLabel}
+                Draft with {writerLabel}
               </button>
               <button className="primary" disabled={dirty !== "script"} onClick={() => act("Saving", () => api.put(id, n, "script", { title, lines }), () => "Saved to script.txt.")}>
                 Save
@@ -157,7 +162,7 @@ export function EpisodeView({ series, n, onSeriesChanged }: { series: Series; n:
               <FilePick label="Import CSV" accept=".csv" onText={(t) => a.run("Importing", async () => (await api.importCsv(id, "shots", t, n), take(await api.episode(id, n)), "Shot list imported."))} />
               <a className="ghost small button" href={api.csvUrl(id, "shots", n)}>Export CSV</a>
               <button className="ghost" disabled={!!a.busy || !ep.beats.length} onClick={() => act("Writing the shot list", () => api.post(id, n, "shots/generate"), (x) => `Shot list drafted by ${x.by}.`)}>
-                Draft with the {writerLabel}
+                Draft with {writerLabel}
               </button>
               <button className="primary" disabled={dirty !== "shots"} onClick={() => act("Saving", () => api.put(id, n, "shots", shots), (x) => (x.forced_to_editor?.length ? `Saved. Shot ${x.forced_to_editor.join(", ")} shows readable text, so coverage is now editor.` : "Saved to shot-list.csv."))}>
                 Save
@@ -190,6 +195,9 @@ export function EpisodeView({ series, n, onSeriesChanged }: { series: Series; n:
           <div className="card-head">
             <p className="muted">One five-part prompt per generate shot. The character's identity words and the reference images are added by the app, the same way every time. After version 1, change ONE part per version.</p>
             <div className="actions">
+              <button className="ghost" disabled={!!a.busy || !ep.shots.length || series.providers.writing === "mock"} onClick={() => act(`Sharpening the prompts with ${writerLabel}`, () => api.post(id, n, "prompts/polish"), (x) => `Prompts sharpened by ${x.by}.`)}>
+                Sharpen with {writerLabel}
+              </button>
               <button className="primary" disabled={!!a.busy || !ep.shots.length} onClick={() => act("Building prompts", () => api.post(id, n, "prompts/build"), (x) => (x.kept?.length ? `Prompts built. Shot ${x.kept.join(", ")} already has versions, so its prompt was kept.` : "Prompts built from the shot list."))}>
                 {ep.prompts.length ? "Rebuild from the shot list" : "Build prompts"}
               </button>
@@ -197,7 +205,7 @@ export function EpisodeView({ series, n, onSeriesChanged }: { series: Series; n:
           </div>
           {!ep.prompts.length && <p className="empty">No prompts yet. Build them from the shot list.</p>}
           {ep.prompts.map((p) => (
-            <PromptCard key={p.shot} p={p} series={series} versions={ep.log.filter((r) => r.shot === String(p.shot)).length} busy={!!a.busy} onRefine={(part, value) => act("Saving the change", () => api.post(id, n, "prompts/refine", { shot: p.shot, part, value }), () => `Shot ${p.shot}: one change saved. Generate the next version in step 5.`)} />
+            <PromptCard key={p.shot} p={p} series={series} versions={ep.log.filter((r) => r.shot === String(p.shot)).length} busy={!!a.busy} onClip={(tool, f) => act(`Adding the clip to shot ${p.shot}`, () => api.addClip(id, n, p.shot, tool, f), () => `Clip added to shot ${p.shot}. Judge it in step 5.`)} onError={a.setError} onRefine={(part, value) => act("Saving the change", () => api.post(id, n, "prompts/refine", { shot: p.shot, part, value }), () => `Shot ${p.shot}: one change saved. Generate the next version in step 5.`)} />
           ))}
         </section>
       )}
@@ -258,7 +266,7 @@ export function EpisodeView({ series, n, onSeriesChanged }: { series: Series; n:
   );
 }
 
-function PromptCard({ p, series, versions, busy, onRefine }: { p: ShotPrompt; series: Series; versions: number; busy: boolean; onRefine: (part: keyof PromptParts, value: string) => void }) {
+function PromptCard({ p, series, versions, busy, onClip, onError, onRefine }: { p: ShotPrompt; series: Series; versions: number; busy: boolean; onClip: (tool: string, f: File) => void; onError: (m: string) => void; onRefine: (part: keyof PromptParts, value: string) => void }) {
   const [part, setPart] = useState<keyof PromptParts>("action");
   const [value, setValue] = useState(p.parts.action);
   useEffect(() => setValue(p.parts[part]), [part, p]);
@@ -295,10 +303,34 @@ function PromptCard({ p, series, versions, busy, onRefine }: { p: ShotPrompt; se
           </button>
         </div>
       )}
+      <PasteOut p={p} seriesId={series.id} busy={busy} onClip={onClip} onError={onError} />
       <details>
         <summary>The prompt as sent</summary>
         <p className="mono">{renderPrompt(p.parts)}</p>
       </details>
+    </div>
+  );
+}
+
+/** Film this shot by hand in Meta AI or Gemini: copy, paste there, then add the clip here. */
+function PasteOut({ p, seriesId, busy, onClip, onError }: { p: ShotPrompt; seriesId: string; busy: boolean; onClip: (tool: string, f: File) => void; onError: (m: string) => void }) {
+  const [site, setSite] = useState<"meta" | "gemini" | "">("");
+  const send = (to: "meta" | "gemini") => {
+    const pictures = p.references.some((r) => !r.endsWith(".svg"));
+    copyText(`Create one vertical 9:16 video, ${p.duration_sec} seconds.${pictures ? " Keep the person and place the same as in the attached images." : ""} ${renderPrompt(p.parts)}`);
+    setSite(to);
+    api.openSite(to).catch((e: Error) => onError(e.message));
+  };
+  return (
+    <div className="paste">
+      <button className="ghost small" onClick={() => send("meta")}>Copy and open Meta AI</button>
+      <button className="ghost small" onClick={() => send("gemini")}>Copy and open Gemini</button>
+      {p.references.length > 0 && <button className="linkish" onClick={() => api.openRefs(seriesId).catch((e: Error) => onError(e.message))}>Show reference images</button>}
+      <label className={`ghost small button${busy ? " off" : ""}`}>
+        Add the finished clip
+        <input type="file" accept="video/mp4,video/quicktime,video/webm" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) onClip(site, f); e.target.value = ""; }} />
+      </label>
+      {site && <span className="muted">Prompt copied. Paste it in {site === "meta" ? "Meta AI" : "Gemini"}, download the video, then add it here.</span>}
     </div>
   );
 }
@@ -354,13 +386,13 @@ function LogRow({ id, n, r, busy, onJudge, canAgain, onAgain }: { id: string; n:
   );
 }
 
-function CostDialog({ est, onCancel, onConfirm }: { est: BatchEstimate; onCancel: () => void; onConfirm: () => void }) {
+export function CostDialog({ est, onCancel, onConfirm }: { est: BatchEstimate; onCancel: () => void; onConfirm: () => void }) {
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="cost-title">
       <div className="dialog">
         <h3 id="cost-title">{est.paid ? "This batch spends credits" : "This batch is free"}</h3>
         <p className="big">
-          {est.jobs.length} job{est.jobs.length === 1 ? "" : "s"} · {est.paid ? (est.unknown_cost ? "cost unknown" : `about ${est.total_credits} credits`) : "0 credits (mock provider)"}
+          {est.jobs.length} job{est.jobs.length === 1 ? "" : "s"} · {est.paid ? (est.unknown_cost ? "cost unknown" : `about ${est.total_credits} credits`) : est.jobs.some((j) => j.provider === "codex-image") ? "no credits (uses your Codex plan)" : "0 credits (mock provider)"}
         </p>
         <p className="muted">Cap per run: {est.cap_jobs} jobs{est.paid ? `, ${est.cap_credits} credits` : ""}. Change it in Settings.</p>
         <ul className="jobs">

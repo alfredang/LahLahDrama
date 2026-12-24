@@ -43,6 +43,9 @@ export function SettingsView({ state, view, onSaved, onState }: { state: AppStat
           >
             Save settings
           </button>
+          <button className="ghost" disabled={!!a.busy} onClick={() => a.run("Finish signing in to Higgsfield in your browser", async () => (await api.higgsfieldLogin(), onState(), "Higgsfield MCP is connected."))}>
+            Connect Higgsfield MCP
+          </button>
         </div>
       </header>
       <Status a={a} />

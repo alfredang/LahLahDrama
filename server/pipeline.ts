@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { storySoFar } from "../shared/continuity";
 import * as D from "../shared/draft";
-import { DISCLOSURE_ROW, backplatePrompt, buildPrompt, changedParts, characterSheetPrompt, missingIdentity, renderPrompt } from "../shared/prompt";
+import { panelImagePrompt } from "../shared/studio";
+import { DISCLOSURE_ROW, backplatePrompt, buildPrompt, changedParts, characterSheetPrompt, missingIdentity, renderPrompt, resolveCharacter, resolveLocation } from "../shared/prompt";
 import * as R from "../shared/rules";
 import type { ArcEpisode, BatchEstimate, Beat, CheckResult, EdlRow, JobPlan, PromptLogRow, PromptParts, Script, Series, Shot, ShotPrompt } from "../shared/types";
 import { PROMPT_PART_LABELS, pad2 } from "../shared/types";
@@ -15,20 +16,31 @@ import type { MediaJob } from "./providers/types";
 import { MOCK_WRITER_REPLY } from "./providers/writing/mock";
 import * as W from "./workspace";
 
-const ctx = (id: string, n: number) => {
+export const ctx = (id: string, n: number) => {
   const series = W.loadSeries(id);
   const arc = W.loadSeason(id).episodes;
   return { series, arc, context: storySoFar(series, arc, W.loadContinuity(id), n) };
 };
 
 /** Ask the chosen writer; the mock writer answers with the deterministic draft. */
-async function ask<T>(series: Series, brief: string, read: (json: unknown) => T, draft: () => T): Promise<{ value: T; by: string }> {
+export async function ask<T>(series: Series, brief: string, read: (json: unknown) => T, draft: () => T, check?: (value: T) => CheckResult): Promise<{ value: T; by: string }> {
   const w = writer(series.providers.writing);
   if (!(await w.available())) throw new Error(`${w.label} is not available on this machine. Pick another writer in Settings.`);
   log(`[write] ${w.id}: ${brief.split("TASK:")[1]?.split("\n")[0]?.trim() ?? "step"}`);
   const text = await w.write({ system: D.WRITER_SYSTEM, prompt: brief });
   if (text === MOCK_WRITER_REPLY) return { value: draft(), by: w.label };
-  return { value: read(D.extractJson(text)), by: w.label };
+  const value = read(D.extractJson(text));
+  const broken = check?.(value).checks.filter((c) => !c.ok && c.level !== "advice") ?? [];
+  if (!broken.length) return { value, by: w.label };
+  // The writer broke a course rule: show it which one, once. Keep the first answer if the second is no better.
+  try {
+    const again = await w.write({ system: D.WRITER_SYSTEM, prompt: `${brief}\n\nYOUR LAST ANSWER: ${text}\n\nIT BREAKS THESE RULES: ${broken.map((c) => c.rule + (c.detail ? ` (${c.detail})` : "")).join("; ")}. Correct only what is needed and send the whole JSON again.` });
+    const fixed = read(D.extractJson(again));
+    if (check!(fixed).checks.filter((c) => !c.ok && c.level !== "advice").length < broken.length) return { value: fixed, by: w.label };
+  } catch (e) {
+    log(`[write] the correction failed: ${e instanceof Error ? e.message : e}`);
+  }
+  return { value, by: w.label };
 }
 
 // ------------------------------------------------------------------ season arc
@@ -54,7 +66,7 @@ function arcRow(arc: ArcEpisode[], n: number): ArcEpisode {
 export async function generateBeats(id: string, n: number) {
   const { series, arc, context } = ctx(id, n);
   const row = arcRow(arc, n);
-  const { value, by } = await ask(series, D.beatsBrief(series, row, context), D.readBeats, () => D.draftBeats(series, row));
+  const { value, by } = await ask(series, D.beatsBrief(series, row, context), D.readBeats, () => D.draftBeats(series, row), (v) => R.checkBeats(v, series.format.episode_length_sec, series.format.hook_deadline_sec));
   W.saveBeats(id, n, value);
   return { beats: value, check: R.checkBeats(value, series.format.episode_length_sec, series.format.hook_deadline_sec), by };
 }
@@ -65,7 +77,7 @@ export async function generateScript(id: string, n: number) {
   const beats = W.loadEpisode(id, n).beats;
   if (!beats.length) throw new Error("Write the beat sheet first.");
   const title = `${series.title.toUpperCase()} · EPISODE ${n} · ${row.title.toUpperCase()}`;
-  const { value, by } = await ask(series, D.scriptBrief(series, row, beats, context), (j) => D.readScript(j, title), () => D.draftScript(series, row, beats));
+  const { value, by } = await ask(series, D.scriptBrief(series, row, beats, context), (j) => D.readScript(j, title), () => D.draftScript(series, row, beats), (v) => R.checkScript(v, series.format.episode_length_sec));
   W.saveScript(id, n, value);
   W.setEpisodeStatus(id, n, "scripted");
   return { script: value, check: R.checkScript(value, series.format.episode_length_sec), by };
@@ -76,7 +88,7 @@ export async function generateShots(id: string, n: number) {
   const row = arcRow(arc, n);
   const ep = W.loadEpisode(id, n);
   if (!ep.beats.length) throw new Error("Write the beat sheet first.");
-  const { value, by } = await ask(series, D.shotsBrief(series, row, ep.beats, ep.script, context), D.readShots, () => D.draftShots(series, row, ep.beats, ep.script));
+  const { value, by } = await ask(series, D.shotsBrief(series, row, ep.beats, ep.script, context), D.readShots, () => D.draftShots(series, row, ep.beats, ep.script), (v) => R.checkShots(v, series.format.episode_length_sec, series.format.hook_deadline_sec));
   W.saveShots(id, n, value);
   return { shots: value, check: R.checkShots(value, series.format.episode_length_sec, series.format.hook_deadline_sec), by };
 }
@@ -111,6 +123,36 @@ export function buildPrompts(id: string, n: number): { prompts: ShotPrompt[]; ke
   return { prompts, kept };
 }
 
+/** Pictures drawn after the prompts were written: add them to prompts that have no version yet. */
+export function attachReferences(series: Series, n: number) {
+  const ep = W.loadEpisode(series.id, n);
+  W.savePrompts(
+    series.id,
+    n,
+    ep.prompts.map((p) => {
+      const shot = ep.shots.find((s) => s.shot === p.shot);
+      return !shot || ep.log.some((r) => r.shot === String(p.shot)) ? p : { ...p, references: buildPrompt(series, shot).references };
+    }),
+  );
+}
+
+/** A clip made elsewhere (Meta AI, Gemini) from the copied prompt becomes the next version of its shot. */
+export function addClip(id: string, n: number, shot: number, tool: string, ext: string, data: Buffer) {
+  const series = W.loadSeries(id);
+  const ep = W.loadEpisode(id, n);
+  const p = ep.prompts.find((x) => x.shot === shot);
+  if (!p) throw new Error(`Shot ${shot} has no prompt yet.`);
+  const v = ep.log.filter((r) => r.shot === String(shot)).length + 1;
+  const rel = `assets/shot-${pad2(shot)}-v${v}.${ext}`;
+  const file = path.join(W.episodeDir(id, n), rel);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, data);
+  const rows = [...ep.log, { shot: String(shot), version: String(v), tool: `${tool} video (prompt pasted by hand)`, prompt: renderPrompt(p.parts), result_vs_script: "", change_made: v > 1 ? p.pending_change ?? "new take, same prompt" : "", accepted: "", asset: rel }];
+  W.saveLog(id, n, ensureDisclosure(ensureRefRows(id, n, rows), n, series.format.platforms));
+  W.savePrompts(id, n, ep.prompts.map((x) => (x.shot === shot ? { ...x, pending_change: undefined, generated_parts: x.parts } : x)));
+  W.setEpisodeStatus(id, n, "generated");
+}
+
 /** One change per refinement: exactly one labelled part may differ, and identity words must survive. */
 export function refinePrompt(id: string, n: number, shot: number, part: keyof PromptParts, value: string): ShotPrompt {
   const series = W.loadSeries(id);
@@ -135,10 +177,10 @@ export function refinePrompt(id: string, n: number, shot: number, part: keyof Pr
 }
 
 // ------------------------------------------------------------------ generation jobs, behind a cost confirmation
-export type Scope = "refs" | "shots" | "voices";
+export type Scope = "refs" | "views" | "board" | "shots" | "voices";
 interface Planned extends JobPlan {
   job: MediaJob;
-  logShot: string;
+  logShot: string; // "" = not a Prompt Log item (storyboard frames, extra reference views)
   version: number;
   change: string;
   after?: (file: string) => void;
@@ -151,11 +193,14 @@ function plan(id: string, n: number, scope: Scope, only?: string[]): Planned[] {
   const assets = path.join(W.episodeDir(id, n), "assets");
   const versions = (key: string) => ep.log.filter((r) => r.shot === key).length;
   const out: Planned[] = [];
+  const rel = (file: string) => path.relative(dir, file).split(path.sep).join("/");
   const aspect = series.format.aspect_ratio || "9:16";
+  // A mock placeholder is not a real picture: once a real image tool is chosen, it counts as missing.
+  const have = (file: string) => !!file && fs.existsSync(path.join(dir, file)) && !(series.providers.image !== "mock" && file.endsWith(".svg"));
   if (scope === "refs") {
     for (const c of series.characters) {
       const key = `char-${c.id}`;
-      if (only ? !only.includes(key) : !!c.reference_image && fs.existsSync(path.join(dir, c.reference_image))) continue;
+      if (only ? !only.includes(key) : have(c.reference_image)) continue;
       const v = versions(key) + 1;
       out.push({
         kind: "image", target: key, provider: series.providers.image, seconds: 0, credits: null, note: `Character sheet: ${c.name}`, logShot: key, version: v, change: v > 1 ? "new character sheet" : "",
@@ -168,7 +213,7 @@ function plan(id: string, n: number, scope: Scope, only?: string[]): Planned[] {
     }
     for (const l of series.locations) {
       const key = `bg-${l.id}`;
-      if (only ? !only.includes(key) : !!l.backplate && fs.existsSync(path.join(dir, l.backplate))) continue;
+      if (only ? !only.includes(key) : have(l.backplate)) continue;
       const v = versions(key) + 1;
       out.push({
         kind: "image", target: key, provider: series.providers.image, seconds: 0, credits: null, note: `Backplate: ${l.name}`, logShot: key, version: v, change: v > 1 ? "new backplate" : "",
@@ -177,6 +222,37 @@ function plan(id: string, n: number, scope: Scope, only?: string[]): Planned[] {
           const s = W.loadSeries(id);
           W.saveSeries({ ...s, locations: s.locations.map((x) => (x.id === l.id ? { ...x, backplate: path.relative(dir, file).split(path.sep).join("/") } : x)) });
         },
+      });
+    }
+  } else if (scope === "views") {
+    for (const c of series.characters) {
+      (c.reference_set ?? []).forEach((view, i) => {
+        const key = `view-${c.id}-${i + 1}`;
+        if (only ? !only.includes(key) && !only.includes(`char-${c.id}`) : have(view.image)) return;
+        const sheet = have(c.reference_image) && !c.reference_image.endsWith(".svg") ? [W.inside(id, c.reference_image)] : [];
+        out.push({
+          kind: "image", target: key, provider: series.providers.image, seconds: 0, credits: null, note: `${c.name}: ${view.view}`, logShot: "", version: 1, change: "",
+          job: { kind: "image", label: `${c.name}: ${view.view}`, prompt: view.prompt, references: sheet, seconds: 0, aspect, outBase: path.join(dir, "refs", `${key}-${Date.now().toString(36)}`) },
+          after: (file) => {
+            const s = W.loadSeries(id);
+            W.saveSeries({ ...s, characters: s.characters.map((x) => (x.id === c.id ? { ...x, reference_set: (x.reference_set ?? []).map((v, j) => (j === i ? { ...v, image: rel(file) } : v)) } : x)) });
+          },
+        });
+      });
+    }
+  } else if (scope === "board") {
+    for (const panel of ep.storyboard) {
+      const key = `board-${panel.shot}`;
+      const shot = ep.shots.find((s) => s.shot === panel.shot);
+      if (!shot || (only ? !only.includes(key) : have(panel.image))) continue;
+      const c = resolveCharacter(shot, series.characters);
+      const loc = resolveLocation(shot, series.locations);
+      // Only real pictures are useful as references; mock cards are not.
+      const references = [c?.reference_image, loc?.backplate].filter((r): r is string => !!r && /\.(png|jpe?g|webp)$/i.test(r) && have(r)).map((r) => W.inside(id, r));
+      out.push({
+        kind: "image", target: key, provider: series.providers.image, seconds: 0, credits: null, note: `Storyboard frame: shot ${panel.shot}`, logShot: "", version: 1, change: "",
+        job: { kind: "image", label: `Storyboard frame ${panel.shot}`, prompt: panelImagePrompt(series, shot, panel, references.length > 0), references, seconds: 0, aspect, outBase: path.join(assets, `board-${pad2(panel.shot)}-${Date.now().toString(36)}`) },
+        after: (file) => W.saveStoryboard(id, n, W.loadEpisode(id, n).storyboard.map((x) => (x.shot === panel.shot ? { ...x, image: rel(file) } : x))),
       });
     }
   } else if (scope === "shots") {
@@ -283,6 +359,10 @@ export async function generate(id: string, n: number, scope: Scope, token: strin
       const r = await p.generate(j.job);
       j.after?.(r.file);
       const rel = path.relative(W.episodeDir(id, n), r.file).split(path.sep).join("/");
+      if (!j.logShot) {
+        results.push({ target: j.target, ok: true, file: rel });
+        continue;
+      }
       const rows = W.loadEpisode(id, n).log;
       rows.push({ shot: j.logShot, version: String(j.version), tool: r.tool, prompt: j.job.prompt, result_vs_script: "", change_made: j.change, accepted: "", asset: rel });
       W.saveLog(id, n, ensureDisclosure(scope === "shots" ? ensureRefRows(id, n, rows) : rows, n, series.format.platforms));

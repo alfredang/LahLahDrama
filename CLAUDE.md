@@ -15,6 +15,8 @@ npm test           # vitest: rules, prompts, continuity, CSV formats, mock pipel
 npm run demo       # mock pipeline for Episode 1 of the sample, in the terminal
 npm run typecheck
 npm run build && npm run serve   # built app, no live reload
+npm run desktop:build            # Mac app; needs cargo and bun on PATH
+npm run icon                     # redraw the masks icon and every size of it
 ```
 
 Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provider.
@@ -26,7 +28,9 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
 - `server/` plain `node:http`, no framework.
   - `main.ts` entry (127.0.0.1 only, Host and Origin checks). `api.ts` routes. `workspace.ts` all disk I/O. `pipeline.ts` the steps and the cost gate. `exportPack.ts`. `sample.ts` seed data. `env.ts` `.env` loading and `redact()`. `run.ts` child processes without a shell.
   - `providers/types.ts` the two interfaces. `providers/registry.ts` the list. One file per provider under `writing/` and `media/`.
-- `src/` React app. `App.tsx` shell and hash routing. `views/` Bible, Season, Episode, Settings. `ui.tsx` Grid, Checks, Field.
+  - `autopilot.ts` storyline to finished series, resumable, state in `<series>/autopilot.json`. `agent.ts` the Claude/Codex panel, with one-step undo. `studio.ts` bible, reference sets, storyboard, prompt polish.
+- `src-tauri/` desktop shell: runs the bun-compiled server on a free port. Series live in `~/Lahlah Drama`.
+- `src/` React app. `App.tsx` shell, six tabs and hash routing. `AgentPanel.tsx`, `Autopilot.tsx`. `views/` Bible, Season, Episode, Storyboard, CharacterSets, Settings. `ui.tsx` Grid, Checks, Field.
 - `workspace/` the user's series. Git-ignored. The sample series is re-created at start whenever it is missing.
 
 ## Rules to keep
@@ -42,14 +46,19 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
 - **UI copy**: plain, direct, second person. No stock phrases.
 - **DramaClaw**: inspiration only (Elastic License 2.0). Do not copy its code, prompts or assets.
 
-## State on 20 Nov 2026
+## State on 24 Dec 2026
 
-- Verified end to end: mock writer, mock media, export pack, course checkers on the exported files. 60 tests pass.
-- Built, not run on a live job: Claude Code, Codex CLI, Claude API, OpenAI API, Higgsfield image, Higgsfield voice, Seedance 2.5 on Higgsfield. Flags and model ids were checked with `--help`, `higgsfield model get` and `higgsfield generate cost` only.
+- Verified end to end: mock writer, mock media, export pack, course checkers on the exported files. 71 tests pass.
+- Run live: Claude Code writer (whole two-episode series), Codex writer (one beat sheet), Codex images (one character sheet), both agents in the AI panel.
+- Built, not run on a live job: Higgsfield MCP, Claude API, OpenAI API, Higgsfield image, Higgsfield voice, Seedance 2.5 on Higgsfield. Flags and model ids were checked with `--help`, `higgsfield model get` and `higgsfield generate cost` only.
 - Stub: Seedance direct API (`seedance-ark`).
 - Not published anywhere. No remote repository.
 
 ## Gotchas
+
+- This Tauri app replaced an older Electron "LahLah Drama.app" on 24 Dec 2026 (same bundle ID). The old one kept its series in `~/Documents/LahLah Drama`; this one uses `~/Lahlah Drama`.
+- An effect must not return a value: `useEffect(() => el.scrollIntoView())` blanked the page.
+- `window.confirm` does nothing in the desktop window; use the app's own dialog.
 
 - Seedance 2.5 on Higgsfield takes a minimum of 4 seconds; a 3-second hook is generated at 4 and trimmed.
 - Higgsfield references must be PNG, JPG or WebP. Mock character sheets are SVG and are skipped.

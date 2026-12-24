@@ -6,11 +6,31 @@ Lahlah Drama is a small app that runs on your own computer and takes a vertical 
 
 It is the companion tool for the two-day course **Create Micro Drama with AI** (TGS-2026066846, Tertiary Infotech Academy). It uses the course's words and the course's rules: the four-part logline, want / obstacle / flaw, hook / turn / cliffhanger, stakes that never fall, coverage = generate / imply / editor, the five-part prompt, and the Prompt Log.
 
-![Prompt Log for Episode 1 of The Kueh Heiress: version 1 of shot 1 rejected, one change, version 2 accepted](docs/screenshot.png)
+![The six tabs, the AI assistant and the character reference set of the lead in The Kueh Heiress](docs/screenshot.png)
 
 It opens with a sample series, **The Kueh Heiress** for Ondeh Days (a fictional kueh shop in Joo Chiat): the six-episode arc and the Episode 1 beat sheet, script and shot list from the course.
 
-## Run it
+## What you can do
+
+- **Generate a series from one idea.** Press **Generate series**, type a rough storyline and choose how many episodes. The app writes the characters, episodes, scenes, scripts, shots, storyboard and prompts, then makes the video. You can stop and resume it.
+- **Work in six tabs**: Episodes, Storyboard, Character Sets, Scripts, Shots, Prompts.
+- **Ask Claude Code or Codex** in the left panel to change anything in the series. Undo takes the last change back.
+- **Make the video your way**: Higgsfield (by its CLI or its MCP server), or copy a prompt into Meta AI or Gemini and add the finished clip back to its shot.
+
+![Generate a series: a rough storyline, the number of episodes, the writer and the video tool](docs/screenshot-generate.png)
+
+## Run it as a Mac app
+
+You need [Rust](https://rustup.rs) and [Bun](https://bun.sh) as well as Node.js.
+
+```bash
+npm install
+npm run desktop:build
+```
+
+The app is written to `src-tauri/target/release/bundle/macos/Lahlah Drama.app`. Drag it to Applications. It keeps your series in `~/Lahlah Drama`, and it picks Claude Code or Codex as the writer when it finds them. It is not notarised, so it is for the Mac it was built on.
+
+## Run it in the browser
 
 You need [Node.js 20 or newer](https://nodejs.org). Nothing else is required. Tested on macOS; the Windows path is written but not yet tested.
 
@@ -26,7 +46,7 @@ Open <http://localhost:4747>. The series live in `workspace/` beside `package.js
 | Command | What it does |
 |---|---|
 | `npm start` | Runs the app on `http://localhost:4747` (set `PORT` to change it). |
-| `npm test` | 60 tests: the validation rules, prompts, continuity, CSV formats and the mock pipeline end to end. |
+| `npm test` | 71 tests: the validation rules, prompts, continuity, CSV formats and the mock pipeline end to end. |
 | `npm run demo` | Runs the whole mock pipeline for Episode 1 of the sample in the terminal. `npm run demo 2` does Episode 2. |
 | `npm run build` then `npm run serve` | Builds the browser app once and serves it without the live-reload layer. |
 | `npm run typecheck` | TypeScript check. |
@@ -99,14 +119,17 @@ workspace/
 
 Pick one provider per step in **Providers and safeguards**. Nothing is required: the mock providers are the default and run the whole pipeline with no key and no credits.
 
-| Step | Provider | How it connects | State on 20 Nov 2026 |
+| Step | Provider | How it connects | State on 24 Dec 2026 |
 |---|---|---|---|
 | Writing | **Mock writer** | Rule-passing drafts built from your bible. No AI | **Tested end to end** |
-| Writing | **Claude Code** | `claude -p --output-format json --tools "" --strict-mcp-config --no-session-persistence --system-prompt ...`, brief on stdin | Detected (2.1.329). Flags checked against `claude --help`. **No live call made** |
-| Writing | **OpenAI Codex CLI** | `codex exec --skip-git-repo-check --ephemeral --sandbox read-only -o <file> -`, brief on stdin | Detected (0.169.0). Flags checked against `codex exec --help`. **No live call made** |
+| Writing | **Claude Code** | `claude -p --output-format json --tools "" --strict-mcp-config --setting-sources "" --no-session-persistence --system-prompt ...`, brief on stdin | **Run live**: wrote a two-episode series in 2 minutes |
+| Writing | **OpenAI Codex CLI** | `codex exec --skip-git-repo-check --ephemeral --sandbox read-only -o <file> -`, brief on stdin | **Run live** on one step: a beat sheet |
 | Writing | **Claude API** | Official `@anthropic-ai/sdk`, model `claude-opus-5-5`, needs `ANTHROPIC_API_KEY` | Written to the current SDK reference. **No live call made** |
 | Writing | **OpenAI API** | `POST /v1/responses`, needs `OPENAI_API_KEY` and `OPENAI_MODEL` | **Unverified**: no model id checked, no live call made |
 | Image, video, voice | **Mock media** | SVG stills, ffmpeg clips with the shot number and safe-zone bands, WAV tones | **Tested end to end** |
+| Image | **Codex** | The image tool built into `codex exec`. About a minute a picture, on your ChatGPT plan | **Run live**: one character sheet |
+| Video | **Higgsfield MCP** | Claude Code calls `https://mcp.higgsfield.ai/mcp`. Connect it once in **Providers and safeguards**. Quotes come from the Higgsfield CLI | Quotes checked. **No job run** |
+| Video | **Meta AI or Gemini, by hand** | **Copy and open** on a prompt, then **Add the finished clip** | The app cannot see their cost or limits |
 | Video | **Seedance 2.5 on Higgsfield** | Higgsfield CLI: `higgsfield generate create seedance_2_5 --prompt ... --aspect_ratio 9:16 --duration N --resolution 720p --mode omni_reference --image-references <sheet> <backplate> --wait --json` | Model id, params and cost quotes **checked** with read-only commands. **No job run**: see below |
 | Image | **Higgsfield image** | Higgsfield CLI, `gpt_image_2_6` by default | Model id and cost quote checked. **No job run** |
 | Voice | **Higgsfield voice** | Higgsfield CLI, `text2speech_v2`; needs a voice id per character from `higgsfield voices list` | **Unverified**: not run |
@@ -145,7 +168,7 @@ This is the same route LahLah Video uses: Higgsfield is reached with the learner
 
 ## What does not work yet
 
-- No real generation has been run. Claude Code, Codex, the two APIs and all three Higgsfield adapters are built but untested on a live job.
+- No paid video has been made. The two APIs and all the Higgsfield adapters are built but untested on a live job.
 - The direct Seedance API is a stub.
 - The mock writer writes scaffolding, not story. Its arc rows are marked `DRAFT:` and are there to be rewritten.
 - There is no in-app video editor. The rough cut is a preview; finish in LahLah Video or CapCut.
@@ -163,9 +186,11 @@ shared/     pure logic used by the server, the browser and the tests
   continuity.ts   story so far, facts, open questions, character states
   courseCsv.ts    the course's CSV and script formats, both ways
 server/     the local server (Node, no framework)
+  autopilot.ts  agent.ts  studio.ts   the series generator, the AI panel, storyboard and character sets
   main.ts  api.ts  workspace.ts  pipeline.ts  exportPack.ts  sample.ts  env.ts  run.ts  cli.ts
   providers/      one interface, one file per provider
 src/        the browser app (React + Vite)
+src-tauri/  the desktop shell (Tauri): starts the server and shows it in a window
 tests/      vitest
 docs/       screenshots
 ```

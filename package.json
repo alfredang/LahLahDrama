@@ -17,7 +17,11 @@
     "serve": "tsx server/main.ts --prod",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "demo": "tsx server/cli.ts demo"
+    "demo": "tsx server/cli.ts demo",
+    "sidecar": "sh scripts/build-sidecar.sh",
+    "desktop": "tauri dev",
+    "desktop:build": "tauri build",
+    "icon": "swift scripts/make_icon.swift public/icon.png --rounded && tauri icon public/icon.png"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.11.0",
@@ -25,6 +29,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "~2.12.4",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

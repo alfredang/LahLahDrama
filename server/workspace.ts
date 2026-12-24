@@ -14,7 +14,7 @@ import path from "node:path";
 import { ROOT } from "./env";
 import { emptyContinuity, syncContinuity } from "../shared/continuity";
 import { beatsFromCsv, beatsToCsv, bibleToCsv, edlFromCsv, edlToCsv, formatToCsv, logFromCsv, logToCsv, scriptFromText, scriptToText, shotsFromCsv, shotsToCsv } from "../shared/courseCsv";
-import type { Beat, Continuity, EdlRow, Episode, PromptLogRow, Script, Season, Series, Settings, Shot, ShotPrompt } from "../shared/types";
+import type { Beat, Continuity, EdlRow, Episode, PromptLogRow, Script, Season, Series, Settings, Shot, ShotPrompt, StoryboardPanel } from "../shared/types";
 import { epDir } from "../shared/types";
 
 export const home = () => path.resolve(process.env.LAHLAH_DRAMA_HOME || path.join(ROOT, "workspace"));
@@ -122,6 +122,7 @@ export function loadEpisode(id: string, n: number): Episode {
     beats: beatsFromCsv(readText(path.join(dir, "beat-sheet.csv"))),
     script: scriptText.trim() ? scriptFromText(scriptText) : null,
     shots: shotsFromCsv(readText(path.join(dir, "shot-list.csv"))),
+    storyboard: readJson<StoryboardPanel[]>(path.join(dir, "storyboard.json"), []),
     prompts: readJson<ShotPrompt[]>(path.join(dir, "prompts.json"), []),
     log: logFromCsv(readText(path.join(dir, "prompt-log.csv"))),
     edl: edlFromCsv(readText(path.join(dir, "edit-decision-list.csv"))),
@@ -132,6 +133,7 @@ export function loadEpisode(id: string, n: number): Episode {
 export const saveBeats = (id: string, n: number, b: Beat[]) => write(path.join(episodeDir(id, n), "beat-sheet.csv"), beatsToCsv(b));
 export const saveScript = (id: string, n: number, s: Script) => write(path.join(episodeDir(id, n), "script.txt"), scriptToText(s));
 export const saveShots = (id: string, n: number, s: Shot[]) => write(path.join(episodeDir(id, n), "shot-list.csv"), shotsToCsv(s));
+export const saveStoryboard = (id: string, n: number, p: StoryboardPanel[]) => writeJson(path.join(episodeDir(id, n), "storyboard.json"), p);
 export const savePrompts = (id: string, n: number, p: ShotPrompt[]) => writeJson(path.join(episodeDir(id, n), "prompts.json"), p);
 export const saveLog = (id: string, n: number, rows: PromptLogRow[]) => write(path.join(episodeDir(id, n), "prompt-log.csv"), logToCsv(rows));
 export const saveEdl = (id: string, n: number, rows: EdlRow[]) => write(path.join(episodeDir(id, n), "edit-decision-list.csv"), edlToCsv(rows));

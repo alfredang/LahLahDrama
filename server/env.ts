@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// The desktop app runs a compiled copy of the server and says where its files are with LAHLAH_ROOT.
+export const ROOT = process.env.LAHLAH_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const SECRET_NAMES = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "HIGGSFIELD_API_KEY", "HF_API_KEY", "HF_API_SECRET", "ARK_API_KEY"];
 const SECRET_RE = /(_KEY|_TOKEN|_SECRET|PASSWORD)$/i;

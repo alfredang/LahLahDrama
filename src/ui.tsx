@@ -183,3 +183,7 @@ export function Media({ src, label }: { src: string; label: string }) {
   if (/\.(wav|mp3|m4a)(\?|$)/i.test(src)) return <audio src={src} controls preload="none" aria-label={label} />;
   return <img className="media" src={src} alt={label} loading="lazy" />;
 }
+
+const NAMES: Record<string, string> = { mock: "Mock", "claude-code": "Claude Code", codex: "Codex", "codex-image": "Codex", higgsfield: "Higgsfield", "anthropic-api": "Claude API", "openai-api": "OpenAI API" };
+/** The short name of a provider, as shown on buttons and menus. */
+export const writerName = (id: string) => NAMES[id] ?? id;

@@ -35,6 +35,9 @@ const ch = (id: string, role: Character["role"], name: string, want: string, obs
   id, role, name, want, obstacle, flaw, look, noun, identity, first_line, aliases, reference_image: "", voice: { direction },
 });
 
+/** The desktop app sets these to the tools it found; tests and `npm start` stay on the mock. */
+const defaultWriter = () => process.env.LAHLAH_DEFAULT_WRITER || "mock";
+
 export function sampleSeries(): Series {
   return {
     schema: "lahlah-drama/1",
@@ -69,7 +72,7 @@ export function sampleSeries(): Series {
       { id: "five-foot-way", name: "Five-foot way", description: "Five-foot way outside a heritage shophouse at night: patterned floor tiles, a half-closed metal shutter, rain on the road beyond", lighting: "blue streetlight from the left, warm spill from the shop behind", keywords: ["five-foot", "outside", "street", "walkway"], backplate: "" },
     ],
     style: { look: "photorealistic drama, shallow depth of field, 35mm film grain, slow and tense", avoid: "readable text, text on screen, camera shake" },
-    providers: { writing: "mock", image: "mock", video: "mock", voice: "mock" },
+    providers: { writing: defaultWriter(), image: process.env.LAHLAH_DEFAULT_IMAGE || "mock", video: "mock", voice: "mock" },
     created: "2026-11-20",
   };
 }

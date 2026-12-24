@@ -42,7 +42,21 @@ export interface Character {
   first_line: string;
   aliases: string[]; // extra words that mean this character in a shot row, e.g. "silver watch"
   reference_image: string; // path relative to the series folder, "" until generated
+  reference_set?: ReferenceView[]; // extra views of the same person
   voice: { direction: string; higgsfield_voice_id?: string; higgsfield_voice_type?: string; higgsfield_variant?: string };
+}
+
+export interface ReferenceView {
+  view: string; // "Profile", "Face close-up, neutral"
+  prompt: string;
+  image: string; // path relative to the series folder, "" until generated
+}
+export interface StoryboardPanel {
+  shot: number;
+  composition: string;
+  camera: string;
+  mood: string;
+  image: string; // path relative to the series folder, "" until generated
 }
 
 export interface Location {
@@ -216,6 +230,7 @@ export interface Episode {
   beats: Beat[];
   script: Script | null;
   shots: Shot[];
+  storyboard: StoryboardPanel[];
   prompts: ShotPrompt[];
   log: PromptLogRow[];
   edl: EdlRow[];
@@ -257,6 +272,25 @@ export interface BatchEstimate {
   blocked_reason: string;
   cap_jobs: number;
   cap_credits: number;
+}
+
+export interface AutopilotOptions {
+  idea: string;
+  episodes: number; // planned in the season arc
+  produce: number; // how many of them to write and film now
+  sheets: boolean; // draw character sheets and backplates
+  frames: boolean; // draw storyboard frames
+  video: "none" | "mock" | "seedance-2.5" | "higgsfield-mcp" | "paste";
+}
+export interface AutopilotRun {
+  status: "running" | "confirm" | "done" | "stopped" | "failed";
+  options: AutopilotOptions;
+  stage: string;
+  done: number;
+  total: number;
+  notes: string[];
+  started: string;
+  quote?: { shots: { episode: number; shot: number; credits: number }[]; balance: number | null; cap: number };
 }
 
 export const pad2 = (n: number) => String(n).padStart(2, "0");

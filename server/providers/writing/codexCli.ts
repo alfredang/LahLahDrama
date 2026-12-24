@@ -3,7 +3,7 @@
 // Flags checked against `codex exec --help` (codex-cli 0.169.0, 20 Nov 2026):
 //   --skip-git-repo-check, --ephemeral, -s/--sandbox read-only, --color never,
 //   -o/--output-last-message <FILE>, -m/--model, and "-" to read the prompt from stdin.
-// UNVERIFIED: no live call was made while building this adapter (it would spend usage).
+// Verified 24 Dec 2026 on one live step: a beat sheet written through the app that passed its checks.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,8 +14,8 @@ export const codexCli: WritingProvider = {
   id: "codex",
   label: "OpenAI Codex CLI (codex exec)",
   paid: true,
-  status: "unverified",
-  note: "Runs your installed Codex CLI headless in a read-only sandbox. Flags checked against codex exec --help; no live call was made during the build.",
+  status: "verified",
+  note: "Runs your installed Codex CLI headless in a read-only sandbox. Uses your own ChatGPT sign-in and plan.",
   available: async () => (await toolVersion("codex")) !== null,
   async write({ system, prompt }) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lahlah-drama-"));
@@ -24,7 +24,7 @@ export const codexCli: WritingProvider = {
       const args = ["exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--color", "never", "-o", out];
       if (process.env.LAHLAH_CODEX_MODEL) args.push("-m", process.env.LAHLAH_CODEX_MODEL);
       args.push("-");
-      const r = await run("codex", args, { input: `${system}\n\n${prompt}`, cwd: dir, timeoutMs: 300_000 });
+      const r = await run("codex", args, { input: `${system}\n\n${prompt}`, cwd: dir, timeoutMs: 600_000 });
       if (r.missing) throw new Error("Codex CLI is not installed. Install it, or pick another writer in Settings.");
       if (r.code !== 0) throw new Error(`Codex stopped with an error: ${(r.stderr || r.stdout).trim().slice(-400)}`);
       const text = fs.existsSync(out) ? fs.readFileSync(out, "utf8") : "";
