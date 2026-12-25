@@ -147,6 +147,13 @@ export function CopyButton({ text, label, primary, disabled }: { text: string; l
   };
   return <button className={primary ? "primary" : "ghost small"} disabled={disabled} onClick={click}>{done ? "Copied" : label}</button>;
 }
+/** Pick a picture made anywhere and hand it over. */
+export const AddPicture = ({ busy, small, onPick }: { busy: boolean; small?: boolean; onPick: (f: File) => void }) => (
+  <label className={`ghost${small ? " small" : ""} button${busy ? " off" : ""}`}>
+    Add a picture
+    <input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) onPick(f); e.target.value = ""; }} />
+  </label>
+);
 export const ToolPick = ({ value, onChange }: { value: FilmTool; onChange: (t: FilmTool) => void }) => (
   <div className="seg" role="group" aria-label="Where to film">
     {FILM_TOOLS.map((t) => <button key={t.id} className={t.id === value ? "on" : ""} aria-pressed={t.id === value} onClick={() => onChange(t.id)}>{t.name}</button>)}

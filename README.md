@@ -38,16 +38,16 @@ Your series are kept in a folder called `LahLah Drama` in your home folder. The 
 
 | Stage | Pages | What you leave with |
 |---|---|---|
-| **1 Pre-Production** | Episodes, Character Set, Location Set, Scripts, Shots, Storyboard, Prompts, Pre-Production check | One prompt per shot, and the pictures that go with it |
+| **1 Pre-Production** | Episodes, Character Set, Location Set, Scripts, Shots, Storyboard, Prompts, Pre-Production check | A prompt for every shot, and the pictures that go with it |
 | **2 Production** | Film the shots | One clip per shot, back in the app |
 | **3 Post-Production** | Edit and publish | The edit, open in LahLah Video |
 
 ### 1 Pre-Production
 
 1. **Episodes** holds the story and characters, and the episode plan.
-2. **Character Set** has one picture per person (front, back and face). **Location Set** has one per place, with its lighting. Each shows its full prompt. No image tool? Press **Copy prompt**, make the picture anywhere, then press **Add a picture**.
+2. **Character Set** has one picture per person (front, back and face). **Location Set** has one per place, with its lighting. Each shows its full prompt. No image tool? Press **Copy prompt**, make the picture anywhere, then press **Add a picture**. Extra views are optional: the same person or the same empty place from other sides, each with its own prompt. **Make every missing picture** writes the prompts that are missing, then draws the main pictures first and the extra views after them. You see the cost and confirm before each batch.
 3. **Scripts**, **Shots** and **Storyboard** cover each episode.
-4. **Prompts** has one card per shot, in shot order: the whole prompt, the pictures to attach as Image 1 and Image 2, the length and the name to save the clip under. **Copy prompt** copies exactly what you see. The ZIPs and the PDF carry the same words.
+4. **Prompts** has one card per shot, in shot order: the whole prompt, the pictures to attach as Image 1 and Image 2, the length and the name to save the clip under. **Copy prompt** copies exactly what you see. A shot you do not film gets a prompt for a still picture and the exact words to type over it. An end card needs no picture, only its words. The ZIPs and the PDF carry the same words.
 5. **Pre-Production check** shows on one screen what is ready and what is missing, with a link to fix each part. **Download the Pre-Production Pack (PDF)** puts the story, script, shot list, both picture sets and every prompt in one file.
 
 ![Pre-Production check: six parts, each marked Pass or Not yet](screenshot-check.png)
@@ -55,7 +55,7 @@ Your series are kept in a folder called `LahLah Drama` in your home folder. The 
 ### 2 Production
 
 1. Open **Film the shots** and choose **Meta Muse**, **Higgsfield** or **ChatGPT**. You need only one.
-2. Press **Download everything for Muse** (the button names your tool). The ZIP goes to your Downloads folder with the prompts, the character set, the location set and the storyboard. Unzip it and open `START-HERE.txt`.
+2. Press **Download everything for Muse** (the button names your tool). The ZIP goes to your Downloads folder with the prompts, the character set, the location set and the storyboard. `stills-epNN.txt` has the shots you do not film, and `picture-set-prompts.txt` the prompt behind each picture. Unzip it and open `START-HERE.txt`.
 3. For each shot, attach the pictures in order, Image 1 first, then paste the prompt.
 4. Save each clip under the name beside its prompt (`ep01-shot-02.mp4`), then add them all at once with **Choose clips**. A clip with another name asks you which shot it is.
 
@@ -109,7 +109,7 @@ Open <http://localhost:4747>. The series live in `workspace/` beside `package.js
 | Command | What it does |
 |---|---|
 | `npm start` | Runs the app on `http://localhost:4747` (set `PORT` to change it). |
-| `npm test` | 105 tests: the validation rules, prompts, continuity, CSV formats, the mock pipeline, project kinds, added pictures, the ZIP packs, the PDF and the LahLah Video hand-off. |
+| `npm test` | 118 tests: the validation rules, prompts, still-picture prompts, both picture sets, continuity, CSV formats, the mock pipeline, project kinds, added pictures, the ZIP packs, the PDF and the LahLah Video hand-off. |
 | `npm run demo` | Runs the whole mock pipeline for Episode 1 of the sample in the terminal. `npm run demo 2` does Episode 2. |
 | `npm run build` then `npm run serve` | Builds the browser app once and serves it without the live-reload layer. |
 | `npm run typecheck` | TypeScript check. |
@@ -127,7 +127,7 @@ One series, many episodes. Every step is checked against the course rules as you
 | **Outline** | The episode in five timed parts | First striking image by second 3, no gaps, the surprise in the first half |
 | **Script** | Timed lines: voice-over, dialogue, sound effects, end card | 90 spoken words per 60 seconds, 12 words a line |
 | **Shots** | The shot list, and how each shot is made: film with AI, suggest it, or make it in the editor | One character and one action per shot, 10 seconds at most, words on screen always made in the editor |
-| **Prompts** | A five-part prompt for each shot filmed with AI: SHOT TYPE / SUBJECT / ACTION / LIGHTING / STYLE, plus REFERENCES, AUDIO and AVOID | The character's fixed look words go in word for word, and the character and place pictures are attached, every time |
+| **Prompts** | A five-part prompt for each shot filmed with AI: SHOT TYPE / SUBJECT / ACTION / LIGHTING / STYLE, plus REFERENCES, AUDIO and AVOID. A shot you do not film gets a still-picture prompt, worked out from the shot list each time and not kept in `prompts.json` | The character's fixed look words go in word for word, and the character and place pictures are attached, every time |
 | **Check the clips** | Character and place pictures, clips, voice lines, and a list of results | You see the cost and confirm first. Every result is checked against the script. One change per version. One accepted version per shot. An AI label note |
 | **Edit list** | The order of the shots and a folder for your video editor | Every cut has a reason, one matching fix noted (hair, clothes, props), captions kept in the clear area, an MP4 in the shape of the series |
 
@@ -276,7 +276,7 @@ shared/     pure logic used by the server, the browser and the tests
   clipName.ts     ep01-shot-02.mp4, both ways
   courseCsv.ts    the course's CSV and script formats, both ways
 server/     the local server (Node, no framework)
-  autopilot.ts  agent.ts  studio.ts   the series generator, the AI panel, storyboard and character sets
+  autopilot.ts  agent.ts  studio.ts   the series generator, the AI panel, storyboard, character sets and location sets
   main.ts  api.ts  workspace.ts  pipeline.ts  exportPack.ts  env.ts  run.ts  cli.ts
   sample.ts  sampleInterview.ts       the two sample series (pictures in public/samples/)
   filmPack.ts  assetPack.ts  pack.ts  the Muse and Higgsfield ZIPs, the everything ZIP, and the ZIP writer

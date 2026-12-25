@@ -22,7 +22,7 @@ afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 describe("what the writer sends back", () => {
   it("adds identity words the writer dropped from a reference view", () => {
     const c = sampleSeries().characters[0];
-    const set = readRefSet({ views: [{ view: "Profile", prompt: "A woman in profile." }] }, c);
+    const set = readRefSet({ views: [{ view: "Profile", prompt: "A woman in profile." }] }, sampleSeries(), c);
     const profile = set.find((v) => v.view === "Profile")!;
     for (const w of c.identity) expect(profile.prompt).toContain(w);
   });

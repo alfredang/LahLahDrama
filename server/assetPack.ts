@@ -7,9 +7,10 @@ import path from "node:path";
 import { scriptToText } from "../shared/courseCsv";
 import { shapeOf } from "../shared/frame";
 import { kindOf, Unit } from "../shared/kinds";
-import { PICTURE_FOLDER, chatgptMessage, filmShots, isPicture, pictureName, promptsText } from "../shared/prompt";
+import { PICTURE_FOLDER, chatgptMessage, filmShots, isPicture, pictureName, promptsText, stillShots, stillsText } from "../shared/prompt";
 import { fmtTime } from "../shared/rules";
 import { onScreenText, scenesOf, spokenIn } from "../shared/scenes";
+import { picturesText } from "../shared/studio";
 import type { Episode, Series } from "../shared/types";
 import { epDir } from "../shared/types";
 import { disclosureText } from "./exportPack";
@@ -56,6 +57,8 @@ export function assetPack(id: string): { file: string; files: number; bytes: num
     text("BRIEF.md", brief),
     text("AI-DISCLOSURE.txt", eps.filter((e) => e.shots.length).map((e) => disclosureText(series, e.n, [...new Set(e.log.map((r) => r.tool).filter((t) => t && !isMock(t)))])).join("\n\n") || disclosureText(series, 1, [])),
     ...eps.filter((e) => e.prompts.length).map((e) => text(`prompts-${epDir(e.n)}.txt`, promptsText(series, e, onDisk(id), true))),
+    ...eps.map((e) => [e, stillsText(series, e, onDisk(id), true)] as const).filter(([, t]) => t).map(([e, t]) => text(`stills-${epDir(e.n)}.txt`, t)),
+    text("picture-set-prompts.txt", picturesText(series, onDisk(id))),
     ...sets.entries,
     ...keep.map((f) => ({ name: f, data: fs.readFileSync(path.join(root, f)) })),
   ];
@@ -89,13 +92,14 @@ function briefText(series: Series, eps: Episode[], have: Set<string>): { brief: 
       return `### ${c.name} (${c.role})\n- Look: ${c.look}\n- Never changes: ${c.identity.join(", ")}\n- Wants: ${c.want}\n- In the way: ${c.obstacle}\n- Weakness: ${c.flaw}\n- Voice: ${c.voice.direction}\n- Pictures: ${pictures.join(", ") || "none drawn yet"}`;
     }),
     "## Places",
-    ...series.locations.map((l) => `### ${l.name}\n${l.description}\n- Light: ${l.lighting}\n- Picture: ${pic(l.backplate) ? `${PICTURE_FOLDER.place}/${pictureName("place", l.id, l.backplate)}` : "none drawn yet"}`),
+    ...series.locations.map((l) => `### ${l.name}\n${l.description}\n- Light: ${l.lighting}\n- Picture: ${[pic(l.backplate) && `${PICTURE_FOLDER.place}/${pictureName("place", l.id, l.backplate)}`, ...(l.reference_set ?? []).map((v) => pic(v.image))].filter(Boolean).join(", ") || "none drawn yet"}`),
   ];
   for (const ep of eps) {
     const a = ep.arc;
     out.push(`## ${Unit(series)} ${ep.n}: ${a?.title ?? ""}`, `- First image: ${a?.hook ?? ""}\n- Surprise: ${a?.turn ?? ""}\n- Ending: ${a?.cliffhanger ?? ""}\n- Question left open: ${a?.open_question ?? ""}`);
     if (ep.script) out.push(`### Script\n\`\`\`\n${scriptToText(ep.script).trim()}\n\`\`\``);
     const films = filmShots(series, ep, (rel) => have.has(rel));
+    const stills = stillShots(series, ep, (rel) => have.has(rel));
     for (const sc of scenesOf(ep.shots, series.locations)) {
       out.push(`### Scene ${sc.scene}: ${sc.location?.name ?? "no place set"}`);
       for (const s of sc.shots) {
@@ -123,7 +127,12 @@ function briefText(series: Series, eps: Episode[], have: Set<string>): { brief: 
             drawn.length ? `- Attach: ${drawn.map((x) => `${PICTURE_FOLDER[x.kind]}/${x.file}`).join(", ")}` : "- Attach: nothing drawn yet",
             `\nPrompt:\n\`\`\`\n${film.text}\n\`\`\``,
           );
-        } else lines.push(`- No clip needed: ${s.coverage === "editor" ? "built in the edit" : "implied by the shots around it"}`);
+        } else lines.push(`- No clip needed: ${s.coverage === "editor" ? "built in the edit" : s.coverage === "imply" ? "implied by the shots around it" : "its prompt is not written yet"}`);
+        const still = stills.find((x) => x.shot === s);
+        if (still) {
+          const drawn = still.attach.filter((x) => x.image);
+          lines.push(`- ${still.note}`, still.text && drawn.length > 0 && `- Attach: ${drawn.map((x) => `${PICTURE_FOLDER[x.kind]}/${x.file}`).join(", ")}`, still.text && `\nPrompt for a still picture:\n\`\`\`\n${still.text}\n\`\`\``);
+        }
         out.push(lines.filter(Boolean).join("\n"));
       }
     }
@@ -136,6 +145,8 @@ const startHere = (series: Series, clips: number) => `${series.title}: the whole
 WHAT IS IN HERE
 BRIEF.md          everything in one document: characters, places, scripts, scenes, shots, prompts
 prompts-epNN.txt  the prompts of one episode, one block per shot, in shot order
+stills-epNN.txt   the shots nobody films: a prompt for a still picture, and the words to type
+picture-set-prompts.txt    the prompt behind each picture of a person or place, and which are still to make
 character-set/    one picture per person: front, back, face
 location-set/     one picture per place, with nobody in it
 refs/             the same pictures under their working names, and any extra views

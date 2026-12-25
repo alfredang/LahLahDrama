@@ -7,7 +7,7 @@ import type { Series } from "../../shared/types";
 import { epDir } from "../../shared/types";
 import { api, type EpisodeView } from "../api";
 import { useBatch } from "../generate";
-import { Status, useAction } from "../ui";
+import { AddPicture, Status, useAction } from "../ui";
 
 export function StoryboardView({ series, n, writerLabel, onChanged }: { series: Series; n: number; writerLabel: string; onChanged: () => void }) {
   const id = series.id;
@@ -70,7 +70,12 @@ export function StoryboardView({ series, n, writerLabel, onChanged }: { series: 
                   {src && words && <p className="muted">On screen: {words}</p>}
                   {panel && <p className="muted">{panel.camera} · {panel.mood}</p>}
                   <p className="muted">{HOW_WORDS[s.coverage] ?? s.coverage} · {s.sound}</p>
-                  {panel && !isCard(s) && <button className="linkish" disabled={busy} onClick={() => batch.ask("board", [`board-${s.shot}`])}>{panel.image ? "Draw again" : "Draw this frame"}</button>}
+                  {panel && !isCard(s) && (
+                    <div className="own">
+                      <button className="linkish" disabled={busy} onClick={() => batch.ask("board", [`board-${s.shot}`])}>{panel.image ? "Draw again" : "Draw this frame"}</button>
+                      <AddPicture small busy={busy} onPick={(f) => a.run(`Adding the picture to shot ${s.shot}`, async () => { setV(await api.addFrame(id, n, s.shot, f)); onChanged(); return `Picture added to shot ${s.shot}.`; })} />
+                    </div>
+                  )}
                 </li>
               );
             })}

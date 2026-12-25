@@ -234,6 +234,9 @@ html, body, #root { overflow: hidden; }
 .said { border-left: 3px solid var(--ember); padding-left: 8px; }
 .refset { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .refset figure { margin: 0; display: grid; gap: 5px; align-content: start; }
+.refset figcaption { display: grid; gap: 6px; justify-items: start; }
+.card > .refset { margin-top: 16px; }
+.own { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .refset summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
 
@@ -273,6 +276,12 @@ html, body, #root { overflow: hidden; }
 .shotcard.quiet { background: transparent; border-style: dashed; color: var(--muted); padding: 8px 16px; }
 .shotcard.quiet header { flex-wrap: nowrap; align-items: baseline; }
 .shotcard.quiet h3, .shotcard.quiet .secs { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.still { display: grid; gap: 10px; padding-bottom: 5px; color: var(--ink); }
+.still .line { display: flex; gap: 10px; align-items: baseline; }
+.still .line b { white-space: nowrap; }
+.still .line .muted { flex: 1; }
+.still .line button { white-space: nowrap; }
+.towrite { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
 /* ---------- Pre-Production check ---------- */
 .verdict { font-size: 16px; }

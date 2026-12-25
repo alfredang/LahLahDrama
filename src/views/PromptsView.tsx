@@ -7,7 +7,7 @@ import type { Series } from "../../shared/types";
 import { api, type EpisodeView } from "../api";
 import { useTool } from "../tool";
 import { CopyButton, Status, ToolPick, savedAs, useAction } from "../ui";
-import { PromptCard, cardState } from "./PromptCard";
+import { PromptCard, StillPart, cardState } from "./PromptCard";
 
 export function PromptsView({ series, n, writerLabel, onChanged, onGo }: { series: Series; n: number; writerLabel: string; onChanged: () => void; onGo: (tab: "characters" | "locations" | "film" | "shots") => void }) {
   const id = series.id;
@@ -57,6 +57,8 @@ export function PromptsView({ series, n, writerLabel, onChanged, onGo }: { serie
         const f = films.find((x) => x.shot.shot === s.shot);
         if (!f) {
           const words = onScreenText(ep.script, s);
+          const still = v.stills.find((x) => x.shot.shot === s.shot);
+          const panel = ep.storyboard.find((p) => p.shot === s.shot);
           return (
             <article key={s.shot} className="shotcard quiet" id={`shot-${s.shot}`}>
               <header>
@@ -64,6 +66,12 @@ export function PromptsView({ series, n, writerLabel, onChanged, onGo }: { serie
                 <span className="secs">{s.end_sec - s.start_sec} seconds</span>
                 <span><b>No prompt: make this in LahLah Video.</b> {s.coverage === "imply" ? "Suggest it with a sound or a reaction. " : ""}{s.subject}: {s.action}.{words ? ` Words on screen: ${words}` : ""}</span>
               </header>
+              {still && (
+                <StillPart
+                  still={still} series={series} frame={panel?.image ?? ""} busy={!!a.busy} canAdd={!!panel} onGo={onGo}
+                  onFrame={(file) => act(`Adding the picture to shot ${s.shot}`, () => api.addFrame(id, n, s.shot, file), () => `Picture added to shot ${s.shot}. The edit uses it.`)}
+                />
+              )}
             </article>
           );
         }

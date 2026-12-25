@@ -9,10 +9,11 @@ import { toCsv } from "../shared/csv";
 import { clipName, readClipName } from "../shared/clipName";
 import { shapeOf } from "../shared/frame";
 import { kindOf, Unit } from "../shared/kinds";
-import { MIN_CLIP_SEC, PICTURE_FOLDER, filmShots, isPicture, pictureName, promptsText } from "../shared/prompt";
+import { MIN_CLIP_SEC, PICTURE_FOLDER, filmShots, isPicture, pictureName, promptsText, stillsText } from "../shared/prompt";
 import { HOW_WORDS } from "../shared/plain";
 import { fmtTime } from "../shared/rules";
 import { isCard, onScreenText, scenesOf, spokenIn } from "../shared/scenes";
+import { picturesText } from "../shared/studio";
 import { type FilmTool, type FilmToolInfo, toolInfo } from "../shared/tools";
 import type { Episode, Series } from "../shared/types";
 import { epDir, pad2 } from "../shared/types";
@@ -59,7 +60,10 @@ export function pictureSets(series: Series, extras = true): { entries: ZipEntry[
     if (!add(c.reference_image, `${PICTURE_FOLDER.person}/${pictureName("person", c.id, c.reference_image)}`)) undrawn.push(c.name);
     if (extras) (c.reference_set ?? []).forEach((v, i) => add(v.image, `${PICTURE_FOLDER.person}/extra/${pictureName("person", `${c.id}-extra-${i + 1}`, v.image)}`));
   }
-  for (const l of series.locations) if (!add(l.backplate, `${PICTURE_FOLDER.place}/${pictureName("place", l.id, l.backplate)}`)) undrawn.push(l.name);
+  for (const l of series.locations) {
+    if (!add(l.backplate, `${PICTURE_FOLDER.place}/${pictureName("place", l.id, l.backplate)}`)) undrawn.push(l.name);
+    if (extras) (l.reference_set ?? []).forEach((v, i) => add(v.image, `${PICTURE_FOLDER.place}/extra/${pictureName("place", `${l.id}-extra-${i + 1}`, v.image)}`));
+  }
   return { entries, undrawn: undrawn.filter(Boolean) };
 }
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -106,6 +110,8 @@ export function filmPack(id: string, episodes: number[], by: FilmTool = "meta"):
       jobs.push({ save_as: f.file, episode: ep.n, scene: scenes.find((x) => x.shots.includes(f.shot))?.scene, shot: f.shot.shot, seconds: f.seconds, use_seconds: f.shot.end_sec - f.shot.start_sec, aspect: shape.id, attach: f.attach.filter((x) => x.image).map((x) => `${PICTURE_FOLDER[x.kind]}/${x.file}`), prompt: f.text });
     }
     text(`prompts-${dir}.txt`, promptsText(series, ep, onDisk(id), true));
+    const stills = stillsText(series, ep, onDisk(id), true);
+    if (stills) text(`stills-${dir}.txt`, stills);
     text(`${dir}/storyboard.html`, storyboardPage(series, ep, frames));
     text(
       `${dir}/storyboard.csv`,
@@ -125,6 +131,7 @@ export function filmPack(id: string, episodes: number[], by: FilmTool = "meta"):
   }
 
   text("clips.json", JSON.stringify({ series: series.title, aspect: shape.id, clips: jobs }, null, 2) + "\n");
+  text("picture-set-prompts.txt", picturesText(series, onDisk(id)));
   text("story-and-characters.txt", bibleText(series));
   text("AI-DISCLOSURE.txt", ready.map((ep) => disclosureText(series, ep.n, [...new Set([tool.name, ...ep.log.map((r) => r.tool).filter(Boolean)])])).join("\n\n"));
   const range = ready.length === 1 ? `${kindOf(series).unit} ${ready[0].n}` : `${kindOf(series).unit}s ${ready.map((e) => e.n).join(", ")}`;
@@ -173,8 +180,10 @@ GOOD TO KNOW
 
 WHAT IS IN HERE
 prompts-epNN.txt  the prompts, one block per shot, in shot order
-character-set/    one picture per person: front, back, face
-location-set/     one picture per place, with nobody in it
+stills-epNN.txt   the shots you do not film: a prompt for a still picture, and the words to type
+character-set/    one picture per person: front, back, face. The folder extra/ has more views, if you made them
+location-set/     one picture per place, with nobody in it. The folder extra/ has more views, if you made them
+picture-set-prompts.txt    the prompt behind each of those pictures, and which are still to make
 epNN/             storyboard.html (open it in a browser), storyboard.csv, frames, script, shot list, outline
 story-and-characters.txt    who is who, the places and the look
 clips.json        the same clip list for a program to read

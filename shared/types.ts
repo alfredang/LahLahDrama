@@ -47,7 +47,7 @@ export interface Character {
 }
 
 export interface ReferenceView {
-  view: string; // "Profile", "Face close-up, neutral"
+  view: string; // "Profile", "Opposite side"
   prompt: string;
   image: string; // path relative to the series folder, "" until generated
 }
@@ -66,6 +66,7 @@ export interface Location {
   lighting: string; // reused as the LIGHTING line
   keywords: string[]; // words in a shot's location cell that mean this place
   backplate: string; // path relative to the series folder
+  reference_set?: ReferenceView[]; // the same empty place from other sides, on top of the backplate
 }
 
 export interface StepProviders {
@@ -267,6 +268,7 @@ export interface JobPlan {
 export interface BatchEstimate {
   token: string; // echo it back to confirm exactly this batch
   jobs: JobPlan[];
+  later?: number; // scope "sets": pictures still to draw after this batch
   total_credits: number;
   unknown_cost: boolean;
   paid: boolean;

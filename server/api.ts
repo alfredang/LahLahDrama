@@ -8,7 +8,7 @@ import * as R from "../shared/rules";
 import { isCard } from "../shared/scenes";
 import type { ArcEpisode, Continuity, EdlRow, PromptLogRow, PromptParts, Script, Series, Shot } from "../shared/types";
 import { KINDS, findKind } from "../shared/kinds";
-import { filmShots, promptsText } from "../shared/prompt";
+import { filmShots, promptsText, stillShots } from "../shared/prompt";
 import { preProduction } from "../shared/readiness";
 import { madeWith, toolInfo } from "../shared/tools";
 import { findShape, resolutionOf, shapeOf } from "../shared/frame";
@@ -98,7 +98,7 @@ function episodeView(id: string, n: number) {
   const season = W.loadSeason(id);
   const episode = W.loadEpisode(id, n);
   const has = onDisk(id);
-  return { episode, checks: P.episodeChecks(id, n), ready: preProduction(series, episode, has), films: filmShots(series, episode, has), prompts_text: promptsText(series, episode, has), story_so_far: storySoFar(series, season.episodes, W.loadContinuity(id), n) };
+  return { episode, checks: P.episodeChecks(id, n), ready: preProduction(series, episode, has), films: filmShots(series, episode, has), stills: stillShots(series, episode, has), prompts_text: promptsText(series, episode, has), story_so_far: storySoFar(series, season.episodes, W.loadContinuity(id), n) };
 }
 
 const TYPES: Record<string, string> = { ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".csv": "text/csv; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".json": "application/json; charset=utf-8", ".srt": "text/plain; charset=utf-8" };
@@ -290,8 +290,12 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
     }
     if (b === "refs" && (c === "char" || c === "place") && d && e === "picture" && method === "POST") {
       const { ext, data } = await pictureBody(req);
-      P.addPicture(id, c, d, ext, data);
+      P.addPicture(id, c, d, ext, data, clamp(url.searchParams.get("view") || 0, 0, 99, 0));
       return json(seriesView(id)), true;
+    }
+    if (b === "locations" && c && d === "refset" && method === "POST") {
+      const r = await S.generatePlaceSet(id, c);
+      return json({ ...seriesView(id), by: r.by }), true;
     }
     if (b === "bible" && c === "generate" && method === "POST") {
       const r = await S.generateBible(id, String((await body(req)).premise ?? ""));
@@ -334,6 +338,11 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
       if (d === "clip" && e && method === "POST") {
         const { ext, data } = await clipBody(req);
         P.addClip(id, n, Number(e), madeWith(url.searchParams.get("tool")), ext, data);
+        return json(episodeView(id, n)), true;
+      }
+      if (d === "frame" && e && method === "POST") {
+        const { ext, data } = await pictureBody(req);
+        P.addFrame(id, n, Number(e), ext, data);
         return json(episodeView(id, n)), true;
       }
       const q = method === "GET" ? {} : await body(req);
@@ -383,7 +392,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
 }
 
 const clamp = (v: unknown, lo: number, hi: number, dflt: number) => (Number.isFinite(Number(v)) && v !== "" && v !== null && v !== undefined ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : dflt);
-const scope = (v: unknown): P.Scope => (v === "refs" || v === "voices" || v === "views" || v === "board" ? v : "shots");
+const scope = (v: unknown): P.Scope => (v === "refs" || v === "voices" || v === "views" || v === "sets" || v === "board" ? v : "shots");
 const only = (v: unknown): string[] | undefined => (Array.isArray(v) && v.length ? v.map(String) : undefined);
 /** The episodes a pack covers: the ones asked for, or the whole season. */
 const chosen = (v: unknown, id: string): number[] => {

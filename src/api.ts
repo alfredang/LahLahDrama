@@ -1,4 +1,4 @@
-import type { FilmShot } from "../shared/prompt";
+import type { FilmShot, StillShot } from "../shared/prompt";
 import type { ReadyRow } from "../shared/readiness";
 import type { FilmTool } from "../shared/tools";
 import type { AutopilotRun, BatchEstimate, CheckResult, Continuity, Episode, ProviderInfo, Season, Series, Settings } from "../shared/types";
@@ -23,6 +23,7 @@ export interface EpisodeView {
   checks: CheckResult[];
   ready: ReadyRow[]; // the Pre-Production check
   films: FilmShot[]; // one per shot to film, with the exact text every ZIP and the PDF carry
+  stills: StillShot[]; // one per shot nobody films: a picture prompt, or the words to type
   prompts_text: string;
   story_so_far: string;
   by?: string;
@@ -47,6 +48,14 @@ async function call<T>(method: string, url: string, data?: unknown): Promise<T> 
   return json;
 }
 
+async function sendPicture<T>(url: string, f: File): Promise<T> {
+  if (f.size > 25_000_000) throw new Error("That picture is larger than 25 MB. Save a smaller copy and add it again.");
+  const res = await fetch(url, { method: "POST", headers: { "content-type": f.type || "image/png" }, body: f });
+  const json = (await res.json()) as T & { error?: string };
+  if (!res.ok) throw new Error(json.error ?? `The server answered ${res.status}.`);
+  return json;
+}
+
 const ep = (id: string, n: number) => `/api/series/${id}/episodes/${n}`;
 export const api = {
   state: () => call<AppState>("GET", "/api/state"),
@@ -65,18 +74,16 @@ export const api = {
   post: (id: string, n: number, pathPart: string, data: unknown = {}) => call<EpisodeView>("POST", `${ep(id, n)}/${pathPart}`, data),
   generateBible: (id: string, premise: string) => call<SeriesView>("POST", `/api/series/${id}/bible/generate`, { premise }),
   generateRefSet: (id: string, characterId: string) => call<SeriesView>("POST", `/api/series/${id}/characters/${characterId}/refset`, {}),
+  generatePlaceSet: (id: string, locationId: string) => call<SeriesView>("POST", `/api/series/${id}/locations/${locationId}/refset`, {}),
   autopilot: (q: Record<string, unknown>) => call<{ id: string }>("POST", "/api/autopilot", q),
   autopilotStatus: (id: string) => call<{ run: AutopilotRun | null }>("GET", `/api/series/${id}/autopilot`),
   autopilotDo: (id: string, what: "stop" | "resume" | "film", data: unknown = {}) => call<{ run: AutopilotRun | null }>("POST", `/api/series/${id}/autopilot/${what}`, data),
   higgsfieldLogin: () => call<{ ok: boolean }>("POST", "/api/higgsfield/login", {}),
   openSite: (site: FilmTool) => call<{ ok: boolean }>("POST", `/api/open/${site}`, {}),
-  addPicture: async (id: string, kind: "char" | "place", key: string, f: File) => {
-    if (f.size > 25_000_000) throw new Error("That picture is larger than 25 MB. Save a smaller copy and add it again.");
-    const res = await fetch(`/api/series/${id}/refs/${kind}/${encodeURIComponent(key)}/picture`, { method: "POST", headers: { "content-type": f.type || "image/png" }, body: f });
-    const json = (await res.json()) as SeriesView & { error?: string };
-    if (!res.ok) throw new Error(json.error ?? `The server answered ${res.status}.`);
-    return json;
-  },
+  /** view 0 is the main picture; 1, 2, ... are the extra views. */
+  addPicture: (id: string, kind: "char" | "place", key: string, f: File, view = 0) => sendPicture<SeriesView>(`/api/series/${id}/refs/${kind}/${encodeURIComponent(key)}/picture?view=${view}`, f),
+  /** A picture made by hand for one shot: it becomes the storyboard frame. */
+  addFrame: (id: string, n: number, shot: number, f: File) => sendPicture<EpisodeView>(`${ep(id, n)}/frame/${shot}`, f),
   pack: (id: string, n: number) => call<{ file: string; pages: number; notes: string[] }>("POST", `${ep(id, n)}/pack`, {}),
   addClip: async (id: string, n: number, shot: number, tool: string, f: File) => {
     const res = await fetch(`${ep(id, n)}/clip/${shot}?tool=${tool}`, { method: "POST", headers: { "content-type": f.type || "video/mp4" }, body: f });

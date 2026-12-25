@@ -1,11 +1,11 @@
 // One filmed shot, ready to hand to a video tool: the whole prompt, the pictures to attach in the order
 // the prompt counts them, and the name to save the clip under.
 import { useEffect, useState } from "react";
-import { type FilmShot, changedParts } from "../../shared/prompt";
+import { type Attachment, type FilmShot, type StillShot, changedParts } from "../../shared/prompt";
 import type { PromptLogRow, PromptParts, Series } from "../../shared/types";
 import { PROMPT_PART_LABELS } from "../../shared/types";
 import { api } from "../api";
-import { CopyButton } from "../ui";
+import { AddPicture, CopyButton } from "../ui";
 
 export interface CardActions {
   busy: boolean;
@@ -42,33 +42,10 @@ export function PromptCard({ f, series, rows, frame, busy, onClip, onRefine, onG
             <figcaption>Storyboard: your guide. Do not attach it.</figcaption>
           </figure>
         )}
-        <div className="prompt-text">
-          {f.text.split("\n").map((line) => {
-            const m = /^([A-Z][A-Z ]+): (.*)$/.exec(line);
-            return m ? <p key={m[1]}><b>{m[1]}:</b> {m[2]}</p> : <p key="lead">{line}</p>;
-          })}
-        </div>
+        <PromptLines text={f.text} />
         <aside>
           <h4>Attach these pictures</h4>
-          {f.attach.map((x) =>
-            x.image ? (
-              <div className="attach" key={x.kind}>
-                <img className={x.kind} src={api.file(series.id, x.path)} alt={`Image ${x.image}: ${x.name}`} />
-                <div>
-                  <b>Image {x.image}</b>
-                  <span>{x.name}</span>
-                  <code>{x.file}</code>
-                  <a className="linkish" href={api.download(series.id, x.path, x.file)}>Download</a>
-                </div>
-              </div>
-            ) : (
-              <p className="nopic" key={x.kind}>
-                <b>No picture yet for {x.name}.</b> The prompt uses words only, so the {x.kind === "person" ? "face" : "place"} may change.{" "}
-                <button className="linkish" onClick={() => onGo(x.kind === "person" ? "characters" : "locations")}>Open {x.kind === "person" ? "Character Set" : "Location Set"}</button>
-              </p>
-            ),
-          )}
-          {!f.attach.length && <p className="muted">None needed.</p>}
+          <Attachments series={series} attach={f.attach} onGo={onGo} />
           <h4>Save the clip as</h4>
           <p className="saveas"><code>{f.file}</code><CopyButton text={f.file} label="Copy name" /></p>
         </aside>
@@ -83,6 +60,80 @@ export function PromptCard({ f, series, rows, frame, busy, onClip, onRefine, onG
       </footer>
       {rows.length > 0 && <Refine f={f} busy={busy} onRefine={onRefine} />}
     </article>
+  );
+}
+
+const PromptLines = ({ text }: { text: string }) => (
+  <div className="prompt-text">
+    {text.split("\n").map((line) => {
+      const m = /^([A-Z][A-Z ]+): (.*)$/.exec(line);
+      return m ? <p key={m[1]}><b>{m[1]}:</b> {m[2]}</p> : <p key="lead">{line}</p>;
+    })}
+  </div>
+);
+
+const Attachments = ({ series, attach, onGo }: { series: Series; attach: Attachment[]; onGo: CardActions["onGo"] }) => (
+  <>
+    {attach.map((x) =>
+      x.image ? (
+        <div className="attach" key={x.kind}>
+          <img className={x.kind} src={api.file(series.id, x.path)} alt={`Image ${x.image}: ${x.name}`} />
+          <div>
+            <b>Image {x.image}</b>
+            <span>{x.name}</span>
+            <code>{x.file}</code>
+            <a className="linkish" href={api.download(series.id, x.path, x.file)}>Download</a>
+          </div>
+        </div>
+      ) : (
+        <p className="nopic" key={x.kind}>
+          <b>No picture yet for {x.name}.</b> The prompt uses words only, so the {x.kind === "person" ? "face" : "place"} may change.{" "}
+          <button className="linkish" onClick={() => onGo(x.kind === "person" ? "characters" : "locations")}>Open {x.kind === "person" ? "Character Set" : "Location Set"}</button>
+        </p>
+      ),
+    )}
+    {!attach.length && <p className="muted">None needed.</p>}
+  </>
+);
+
+/** A shot nobody films: the picture prompt behind it, the exact words to type, and the way back for a finished picture. */
+export function StillPart({ still, series, frame, busy, canAdd, onFrame, onGo }: { still: StillShot; series: Series; frame: string; busy: boolean; canAdd: boolean; onFrame: (f: File) => void; onGo: CardActions["onGo"] }) {
+  const words = still.words.map((w) => (
+    <p className="towrite" key={w.on}>
+      <span>{w.on === "black" ? "Type on a black background" : "Type over the picture"}</span>
+      <b>{w.text}</b>
+      <CopyButton text={w.text} label="Copy words" />
+    </p>
+  ));
+  if (!still.text) return <div className="still">{words}</div>;
+  return (
+    <div className="still">
+      <div className="line">
+        <b>Prompt for a still picture</b>
+        <span className="muted">{still.note}</span>
+        <CopyButton text={still.text} label="Copy picture prompt" />
+      </div>
+      <div className={frame ? "cols framed" : "cols"}>
+        {frame && (
+          <figure>
+            <img src={api.file(series.id, frame)} alt={`Picture for shot ${still.shot.shot}`} />
+            <figcaption>Storyboard: the edit uses this picture.</figcaption>
+          </figure>
+        )}
+        <PromptLines text={still.text} />
+        <aside>
+          <h4>Attach these pictures</h4>
+          <Attachments series={series} attach={still.attach} onGo={onGo} />
+          <h4>Save the picture as</h4>
+          <p className="saveas"><code>{still.file}</code><CopyButton text={still.file} label="Copy name" /></p>
+        </aside>
+      </div>
+      {words}
+      <footer>
+        <AddPicture small busy={busy || !canAdd} onPick={onFrame} />
+        <span className="muted">{canAdd ? "It becomes the storyboard frame, which the edit uses for this shot." : "Write the storyboard first, then you can add a picture here."}</span>
+      </footer>
+    </div>
   );
 }
 

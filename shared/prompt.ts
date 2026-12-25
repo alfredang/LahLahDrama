@@ -4,11 +4,12 @@
 //
 // promptLines() is the one place that writes the text a video tool gets. The card on the Prompts page,
 // Copy prompt, every ZIP, the PDF and the connected paid tools all use it, so they can never differ.
+// stillPlan() uses it too, for the pictures behind the shots nobody films.
 import type { Character, Episode, Location, PromptParts, Script, Series, Shot, ShotPrompt } from "./types";
 import { clipName } from "./clipName";
 import { shapeOf } from "./frame";
 import { kindOf } from "./kinds";
-import { spokenIn } from "./scenes";
+import { cardWithin, isCard, spokenIn, typedOver } from "./scenes";
 import { PROMPT_PART_LABELS } from "./types";
 
 const FRAMING: Record<string, string> = {
@@ -71,7 +72,9 @@ function restOfSubject(subject: string, c: Character): string {
     .split(",")
     .map((clause, i) => {
       const t = clause.trim();
-      const name = i === 0 ? nameForms(c).find((n) => new RegExp(`^${n.replace(/[^\w ]/g, ".")}(?!['’\\w])`, "i").test(t)) : undefined;
+      // The longest form that fits decides: "Mei Lin's reaction" stays whole, it never becomes "Lin's reaction".
+      const longest = i === 0 ? nameForms(c).find((n) => new RegExp(`^${n.replace(/[^\w ]/g, ".")}(?!\\w)`, "i").test(t)) : undefined;
+      const name = longest && !/^['’]/.test(t.slice(longest.length)) ? longest : undefined;
       return name ? t.slice(name.length).trim() : t;
     })
     .filter((t) => t && !/^face in the upper third$/i.test(t) && content(t).some((w) => !known.has(w)))
@@ -183,8 +186,8 @@ function spokenDirections(series: Series, p: ShotPrompt, shot: Shot | undefined,
   return groups.map((g) => `${g.who} (${g.how}): ${g.said.map((t) => `"${t}"`).join(" Then: ")}${g.voice ? ` Voice: ${stop(g.voice[0].toLowerCase() + g.voice.slice(1))}` : ""}`);
 }
 
-/** The whole prompt, one labelled line per part. The first line has no label. */
-export function promptLines(series: Series, p: ShotPrompt, shot: Shot | undefined, script: Script | null, has?: (rel: string) => boolean): [label: string, text: string][] {
+/** The whole prompt, one labelled line per part. The first line has no label. A still is one photograph: no length, no sound. */
+export function promptLines(series: Series, p: ShotPrompt, shot: Shot | undefined, script: Script | null, has?: (rel: string) => boolean, still = false): [label: string, text: string][] {
   const c = series.characters.find((x) => x.id === p.character);
   const l = series.locations.find((x) => x.id === p.location_id);
   const pics = attachmentsFor(series, p, has);
@@ -194,7 +197,7 @@ export function promptLines(series: Series, p: ShotPrompt, shot: Shot | undefine
   const references = [
     c && person?.image && `Image ${person.image} shows ${person.name}. ${noFace ? `Match ${their(c)} clothes and skin exactly.` : `Keep ${their(c)} face, hair and clothes exactly the same.`} Do not copy the layout or the plain background of Image ${person.image}.`,
     c && !person?.image && c.look.trim() && `${person!.name} is ${stop(c.look)}`,
-    l && place?.image && `Image ${place.image} is the place: ${place.name}. Film in this place.`,
+    l && place?.image && `Image ${place.image} is the place: ${place.name}. ${still ? "The photograph is taken in this place" : "Film in this place"}.`,
     l && !place?.image && `The place is ${stop([l.name, l.description].filter((x) => x.trim()).join(": "))}`,
   ].filter(Boolean).join(" ");
   // Prompts saved by version 0.1 say "the same woman as the reference image".
@@ -204,9 +207,9 @@ export function promptLines(series: Series, p: ShotPrompt, shot: Shot | undefine
   const spoken = spokenDirections(series, p, shot, script);
   const sounds = soundsOnly(p.parts.audio, series.characters).split(", ").filter((x) => !(spoken.length && /\bvoice\b/i.test(x))).join(", ");
   const audio = [sounds && `Sound: ${stop(sounds[0].toLowerCase() + sounds.slice(1))}`, ...(spoken.length ? spoken : ["Nobody speaks."]), "No background music."].filter(Boolean).join(" ");
-  const text: Record<keyof PromptParts, string> = { ...p.parts, subject, audio };
+  const text: Record<keyof PromptParts, string> = { ...p.parts, subject, audio: still ? "" : audio };
   const rows: [string, string][] = [
-    ["", `Create one ${shapeOf(series.format.aspect_ratio).words} video, ${clipSeconds(p)} seconds long, with sound. One continuous shot, no cuts.`],
+    ["", still ? `Create one ${shapeOf(series.format.aspect_ratio).words} photograph. One still picture, not a video.` : `Create one ${shapeOf(series.format.aspect_ratio).words} video, ${clipSeconds(p)} seconds long, with sound. One continuous shot, no cuts.`],
     ["REFERENCES", references],
     ...PROMPT_PART_LABELS.map(([k, label]): [string, string] => [label, text[k]]),
   ];
@@ -230,7 +233,7 @@ export const filmShots = (series: Series, ep: Pick<Episode, "n" | "shots" | "pro
     return { shot, prompt: p, file: `${clipName(ep.n, shot.shot)}.mp4`, seconds: p ? clipSeconds(p) : MIN_CLIP_SEC, attach: p ? attachmentsFor(series, p, has) : [], text: p ? promptText(series, p, shot, ep.script, has) : "" };
   });
 
-const attachLines = (f: FilmShot, folders: boolean) => {
+const attachLines = (f: Pick<FilmShot, "attach">, folders: boolean) => {
   const have = f.attach.filter((x) => x.image).map((x) => `Image ${x.image} = ${folders ? `${PICTURE_FOLDER[x.kind]}/` : ""}${x.file} (${x.name})`);
   const none = f.attach.filter((x) => !x.image).map((x) => x.name);
   return [`ATTACH: ${have.join(", ") || "nothing"}`, ...(none.length ? [`NO PICTURE YET: ${none.join(", ")}. The prompt describes ${none.length > 1 ? "them" : "it"} in words, so it may change from clip to clip.`] : [])];
@@ -244,6 +247,65 @@ export function promptsText(series: Series, ep: Pick<Episode, "n" | "shots" | "p
   });
   const rule = `\n\n${"-".repeat(72)}\n\n`;
   return `${series.title}, ${kindOf(series).unit} ${ep.n}${ep.arc?.title ? `: ${ep.arc.title}` : ""}\n${blocks.length} clips, in shot order. For each one: attach the pictures in the order given, paste the prompt, save the clip under its name.${rule}${blocks.join(rule)}\n`;
+}
+
+// ------------------------------------------------------------------ the shots nobody films
+/** A shot that is suggested or made in the edit: a prompt for the still picture behind it, and the words to type. */
+export interface StillShot {
+  shot: Shot;
+  text: string; // exactly what Copy picture prompt copies; "" for a card, which is only words on black
+  attach: Attachment[];
+  file: string; // ep01-still-03: the name to save the picture under, without its ending
+  words: { text: string; on: "picture" | "black" }[]; // the exact words to type: over the picture, or on a black background after it
+  note: string; // what to do with the picture and the words
+}
+/**
+ * Every shot gets something to work from. It is worked out from the shot list each time and never stored:
+ * the course counts one prompt in prompts.json per filmed shot.
+ */
+export function stillPlan(series: Series, n: number, shot: Shot, script: Script | null, has?: (rel: string) => boolean): StillShot | null {
+  if (shot.coverage === "generate") return null;
+  const file = `${clipName(n, shot.shot).replace("-shot-", "-still-")}`;
+  const typed = typedOver(script, shot);
+  if (isCard(shot)) return { shot, text: "", attach: [], file, words: typed ? [{ text: typed, on: "black" }] : [], note: typed ? "Nothing to draw. Type these words on a black background in LahLah Video." : "Nothing to draw. Type the closing words on a black background in LahLah Video." };
+  const card = cardWithin(script, shot)?.text ?? "";
+  const editor = shot.coverage === "editor";
+  // The words after the colon are typed later: a picture model that reads them would try to draw them.
+  const subject = shot.subject.trim().replace(typed ? /:\s*[A-Z0-9][A-Z0-9 .,'&·-]+$/ : /,? then black$/i, "").replace(typed ? /\s+with an? typed\b.*$/i : /$^/, "");
+  // An object close-up made in the edit shows a thing, even when a person's name is typed on it.
+  const cast: Series = editor && /insert/i.test(shot.framing) ? { ...series, characters: [] } : series;
+  const p = buildPrompt(cast, { ...shot, subject, character: cast.characters.length ? shot.character : "" });
+  // An old photograph may well have people in it, and nothing in a still can shake.
+  const avoid = [...p.parts.avoid.split(","), "letters", "numbers", "logos"].map((x) => x.trim().toLowerCase()).filter((x) => x && x !== "people in the picture" && x !== "camera shake");
+  if (!avoid.some((x) => /readable text/.test(x))) avoid.unshift("readable text");
+  p.parts = {
+    ...p.parts,
+    shot_type: p.parts.shot_type.replace(/, (static camera|slow push-in)/g, ""),
+    action: !editor ? `One frozen moment: ${shot.action.trim()}` : typed ? "Nothing moves. Leave a clear, empty area where words are typed later" : "Nothing moves",
+    avoid: upper([...new Set(avoid)].join(", ")),
+  };
+  // The row's camera move is for the edit, but what it moves towards belongs in the picture: "a photo of a closed coffee stall".
+  const seen = /^(?:(?:very )?(?:slow|gentle|quick) )?(?:push-in|zoom-in|zoom|pan|tilt)(?: up| down)? (?:on|to|towards|across|over) (.+)$/i.exec(shot.action.trim())?.[1] ?? "";
+  const inView = editor && seen && !/\b(typed|still image|text|words)\b/i.test(seen) ? `. In view: ${seen}` : "";
+  p.parts.action += inView;
+  const note = [
+    editor ? "Make this picture and use it for the shot in LahLah Video." : "You do not film this one: the sound or the shot before it tells the viewer. Show this picture while the sound plays.",
+    typed && "Then type the words over it.",
+    card && `${typed ? "After it" : "Then"} comes a black background with the closing words.`,
+  ].filter(Boolean).join(" ");
+  return { shot, text: promptText(cast, p, undefined, null, has, true), attach: attachmentsFor(cast, p, has), file, words: [...(typed ? [{ text: typed, on: "picture" as const }] : []), ...(card ? [{ text: card, on: "black" as const }] : [])], note };
+}
+export const stillShots = (series: Series, ep: Pick<Episode, "n" | "shots" | "script">, has?: (rel: string) => boolean): StillShot[] =>
+  ep.shots.map((s) => stillPlan(series, ep.n, s, ep.script, has)).filter((x) => x !== null);
+
+/** The stills of one episode as one document: stills-ep01.txt in every ZIP. "" when every shot is filmed. */
+export function stillsText(series: Series, ep: Pick<Episode, "n" | "shots" | "script" | "arc">, has?: (rel: string) => boolean, folders = false): string {
+  const blocks = stillShots(series, ep, has).map((s) =>
+    [`SHOT ${s.shot.shot}`, s.note, ...s.words.map((w) => `WORDS TO TYPE ${w.on === "black" ? "ON BLACK" : "OVER THE PICTURE"}: ${w.text}`), ...(s.text ? [`SAVE AS: ${s.file}.png   SHAPE: ${shapeOf(series.format.aspect_ratio).id}`, ...attachLines(s, folders), "", "PICTURE PROMPT", s.text] : [])].join("\n"),
+  );
+  if (!blocks.length) return "";
+  const rule = `\n\n${"-".repeat(72)}\n\n`;
+  return `${series.title}, ${kindOf(series).unit} ${ep.n}${ep.arc?.title ? `: ${ep.arc.title}` : ""}\nThe shots you do not film. These are pictures and typed words, not clips.\nThe storyboard frame of each shot is already used in the edit. If you make a better picture, bring it back with\nLahLah Drama > Prompts > Add a picture.${rule}${blocks.join(rule)}\n`;
 }
 
 /** What to paste into ChatGPT with its ZIP attached. */

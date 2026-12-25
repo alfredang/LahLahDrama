@@ -6,10 +6,11 @@ import path from "node:path";
 import { shapeOf } from "../shared/frame";
 import { Unit, isDrama, kindOf } from "../shared/kinds";
 import { HOW_WORDS, PART_WORDS, framingWord } from "../shared/plain";
-import { filmShots, isPicture, pictureName } from "../shared/prompt";
+import { type Attachment, filmShots, isPicture, pictureName, stillShots } from "../shared/prompt";
 import { preProduction } from "../shared/readiness";
 import { fmtTime, spokenWords } from "../shared/rules";
 import { onScreenText } from "../shared/scenes";
+import { referencePictures } from "../shared/studio";
 import { freeFile, onDisk } from "./filmPack";
 import { type Face, Pdf, type Picture, readPicture } from "./pdf";
 import { ffmpegAvailable } from "./providers/media/mock";
@@ -45,10 +46,12 @@ export async function prePack(id: string, n: number): Promise<{ file: string; pa
   const unit = Unit(series);
   const shape = shapeOf(series.format.aspect_ratio);
   const films = filmShots(series, ep, has);
+  const stills = stillShots(series, ep, has);
+  const views = referencePictures(series, has).filter((r) => !r.main);
   const ready = preProduction(series, ep, has);
   const notes: string[] = [];
   const pics = new Map<string, Picture | null>();
-  for (const rel of [...series.characters.map((c) => c.reference_image), ...series.locations.map((l) => l.backplate)])
+  for (const rel of [...series.characters.map((c) => c.reference_image), ...series.locations.map((l) => l.backplate), ...views.map((v) => v.rel)])
     if (isPicture(rel) && has(rel) && !pics.has(rel)) pics.set(rel, await loadPicture(W.inside(id, rel)));
   const unread = [...pics].filter(([, p]) => !p).map(([rel]) => path.basename(rel));
   if (unread.length) notes.push(`${unread.join(", ")} could not be put in the PDF. Save ${unread.length > 1 ? "them" : "it"} as JPEG and add ${unread.length > 1 ? "them" : "it"} again.`);
@@ -194,6 +197,27 @@ export async function prePack(id: string, n: number): Promise<{ file: string; pa
   else para("Not written yet.", { colour: GREY });
 
   // ---------------------------------------------------------------- 5 and 6 picture sets
+  /** The extra views of one person or place, four in a row. The ones without a picture are named. */
+  const extraViews = (kindOfPicture: "person" | "place", id: string) => {
+    const mine = views.filter((v) => v.kind === kindOfPicture && v.id === id);
+    const drawn = mine.filter((v) => pics.get(v.rel));
+    const [w, h] = [(WIDE - 30) / 4, 118];
+    if (drawn.length) {
+      need(h + 40); // the line stays with its pictures, and names whose they are when they start a page
+      para(`Extra views: ${mine[0].name}`, { size: 9, colour: GREY });
+    }
+    for (let i = 0; i < drawn.length; i += 4) {
+      need(h + 24);
+      drawn.slice(i, i + 4).forEach((v, k) => {
+        const x = M + k * (w + 10);
+        drawIn(pics.get(v.rel)!, x, y + 4, w, h);
+        d.text(x, y + h + 15, v.view, 8, "R", GREY);
+      });
+      y += h + 24;
+    }
+    const none = mine.filter((v) => !drawn.includes(v)).map((v) => v.view.toLowerCase());
+    if (none.length) para(`Extra views with no picture yet (optional): ${none.join(", ")}. Their prompts are on the ${kindOfPicture === "person" ? "Character Set" : "Location Set"} page.`, { size: 9, colour: GREY });
+  };
   const set = (num: number, title: string, kindOfPicture: "person" | "place", rows: { id: string; name: string; rel: string; text: [string, string][] }[]) => {
     const p = (rel: string) => (isPicture(rel) ? pics.get(rel) : null);
     const height = (rel: string) => { const x = p(rel); return x ? Math.min(kindOfPicture === "person" ? 270 : 250, (x.height / x.width) * WIDE) : 0; };
@@ -213,6 +237,7 @@ export async function prePack(id: string, n: number): Promise<{ file: string; pa
       if (pic) pair("File", pictureName(kindOfPicture, r.id, r.rel), { x, w, left: 70 });
       for (const [k, v] of r.text) pair(k, v, { x, w, left: 70 });
       if (!wide) y = Math.max(y, top + height(r.rel) + 6);
+      extraViews(kindOfPicture, r.id);
       y += 8;
     }
     if (!rows.length) para("None.", { colour: GREY });
@@ -223,29 +248,39 @@ export async function prePack(id: string, n: number): Promise<{ file: string; pa
   // ---------------------------------------------------------------- 7 prompts
   h1(7, "Prompts, one per shot");
   para("Each prompt goes into the video tool with the pictures named above it, in that order.", { colour: GREY });
+  /** Keep a prompt on one page: a learner reads and copies it whole. */
+  const split = (text: string) => text.split("\n").map((l) => /^([A-Z][A-Z ]+): (.*)$/.exec(l) ?? [l, "", l]);
+  const roomFor = (text: string, attach: Attachment[]) => attach.length * 12.5 + split(text).reduce((t, m) => t + d.wrap(m[2], WIDE - (m[1] ? 82 : 0), 9).length * 12.15 + 1.5, 0);
+  const promptBlock = (text: string, attach: Attachment[]) => {
+    for (const x of attach) para(x.image ? `Image ${x.image}: ${x.file} (${x.name})` : `No picture yet for ${x.name}`, { size: 9, colour: x.image ? GREY : "a33a2a", gap: 0 });
+    y += 4;
+    for (const [, label, line] of split(text)) {
+      if (label) pair(label, line, { left: 82, size: 9, gap: 1.5 });
+      else para(line, { size: 9, gap: 1.5 });
+    }
+    y += 12;
+  };
   for (const s of ep.shots) {
     const f = films.find((x) => x.shot === s);
     if (!f) {
-      need(34);
+      const still = stills.find((x) => x.shot === s);
+      need(34 + (still?.text ? 40 + roomFor(still.text, still.attach) : 0));
       para(`Shot ${s.shot}. No prompt: made in LahLah Video`, { face: "B", gap: 1 });
-      para(`${s.subject}: ${s.action}.${onScreenText(ep.script, s) ? ` Words on screen: ${onScreenText(ep.script, s)}` : ""}`, { size: 9, colour: GREY, gap: 10 });
+      para(`${s.subject}: ${s.action}.${onScreenText(ep.script, s) ? ` Words on screen: ${onScreenText(ep.script, s)}` : ""}`, { size: 9, colour: GREY, gap: still?.text ? 4 : 10 });
+      if (still?.text) {
+        para(`Prompt for a still picture. ${still.file}`, { size: 10, face: "B", gap: 1 });
+        para(still.note, { size: 9, gap: 2 });
+        promptBlock(still.text, still.attach);
+      }
       continue;
     }
     if (!f.prompt) {
       para(`Shot ${s.shot}. No prompt yet.`, { face: "B", colour: "a33a2a", gap: 10 });
       continue;
     }
-    // Keep a prompt on one page: a learner reads and copies it whole.
-    const rows = f.text.split("\n").map((l) => /^([A-Z][A-Z ]+): (.*)$/.exec(l) ?? [l, "", l]);
-    need(30 + f.attach.length * 12.5 + rows.reduce((t, m) => t + d.wrap(m[2], WIDE - (m[1] ? 82 : 0), 9).length * 12.15 + 1.5, 0));
+    need(30 + roomFor(f.text, f.attach));
     para(`Shot ${s.shot}. ${f.seconds} seconds. ${f.file}`, { size: 11, face: "B", gap: 2 });
-    for (const x of f.attach) para(x.image ? `Image ${x.image}: ${x.file} (${x.name})` : `No picture yet for ${x.name}`, { size: 9, colour: x.image ? GREY : "a33a2a", gap: 0 });
-    y += 4;
-    for (const [, label, text] of rows) {
-      if (label) pair(label, text, { left: 82, size: 9, gap: 1.5 });
-      else para(text, { size: 9, gap: 1.5 });
-    }
-    y += 12;
+    promptBlock(f.text, f.attach);
   }
   if (!ep.shots.length) para("Not written yet.", { colour: GREY });
   para(`${series.fictional_note} Pictures and video in this project are made with AI tools and are labelled as AI when published.`, { size: 9, colour: GREY });

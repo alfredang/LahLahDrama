@@ -47,6 +47,9 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
 - **Money**: no generation without `estimate()` then `generate()` with the matching token. Paid providers are not contacted while `allow_paid` is off. Do not weaken this.
 - **Three stages** (owner, 25 Dec 2026): "1 Pre-Production", "2 Production", "3 Post-Production", word for word, in the left panel. The course's three topics use the same names.
 - **One prompt text**: `promptText()` / `filmShots()` in `shared/prompt.ts` is what the card shows, Copy prompt copies, and every ZIP and the PDF carry. `tests/stages.test.ts` compares them. Pictures are numbered person first, then place; only pictures on disk are numbered. Never format a prompt anywhere else.
+- **Every shot has a prompt under Prompts**: `generate` shots a stored video prompt; `imply` and `editor` shots a still from `stillPlan()` / `stillShots()`, worked out each time through the same `promptLines()`. Never store stills in `prompts.json`: the course counts one prompt per `generate` shot. An end card on its own has words and no picture. An editor insert is built without people.
+- **Extra views**: `Character.reference_set` and `Location.reference_set` are optional and never affect readiness or the numbered pictures of a shot. `referencePictures()` in `shared/studio.ts` is the one list of set pictures and their prompts. Scope `sets` draws main pictures first, then views, because a view copies its main picture; it is cut to `max_jobs_per_run`, says how many are `later`, and every batch is confirmed. The place rules (its light, no people, no readable signs) are put back by code (`readPlaceSet`).
+- **One way to add a picture**: `addPicture()` for the sets and their views, `addFrame()` for a storyboard frame, both through `keepPicture()`.
 - **Workflow**: LahLah Drama -> Meta Muse, Higgsfield or ChatGPT (by hand, from the ZIP) -> LahLah Video -> YouTube, TikTok or Instagram. This app never publishes.
 - **Shape**: read it from `shapeOf(series.format.aspect_ratio)`; never hard-code 9:16. The course asks for 9:16, so another shape is an advice line, not a fail. The character sheet is always 16:9.
 - **Character sheet**: three panels on mid-grey: front full body cropped at the neck, back full body, large face close-up. The user set this format.
@@ -57,14 +60,15 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
 - **No credits needed**: Film the shots offers Meta Muse (default), Higgsfield (`filmPack.ts`) and ChatGPT (`assetPack.ts` + `chatgptMessage`). Both picture sets can be made elsewhere and added by hand. "Made with" on added clips goes into the results and the AI label note; do not default a ChatGPT clip to Meta AI.
 - **DramaClaw**: inspiration only (Elastic License 2.0). Do not copy its code, prompts or assets.
 
-## State on 25 Dec 2026 (v0.2.0)
+## State on 25 Dec 2026 (v0.2.1)
 
-- Verified end to end: mock writer, mock media, export pack, course checkers on the exported files. 105 tests pass. The Last Cup passes every rule in `shared/rules.ts`.
+- Verified end to end: mock writer, mock media, export pack, course checkers on the exported files. 118 tests pass. The Last Cup passes every rule in `shared/rules.ts`.
 - Run live: Claude Code writer (whole two-episode series), Codex writer (one beat sheet), Codex images (every picture in The Last Cup), both agents in the AI panel.
 - Higgsfield MCP: four paid jobs on 24 Dec 2026 (4, 7, 8 and 10 s, 480p, 9:16; 87 credits as quoted). 720p and several shots in one run are untried. `promptText()` puts the shot's script lines inside AUDIO; without them the tool only got "DIALOGUE Darren".
 - Built, not run on a live job: Claude API, OpenAI API, Higgsfield image, Higgsfield voice, Seedance 2.5 on Higgsfield. Flags and model ids were checked with `--help`, `higgsfield model get` and `higgsfield generate cost` only.
 - Hand-off checked with LahLah Video's own importer code and a stand-in server, not in the live app. No ZIP has been run through a Muse, Higgsfield or ChatGPT account. The reworded prompts of v0.2.0 (REFERENCES line, numbered pictures) have not been filmed.
 - New in v0.2.0 and checked in a browser at 1280x800 and 1440x900, not in the Tauri window: the stages, both picture sets with Add a picture, Prompts, the check, the PDF, project kinds. Kinds other than drama were checked with the practice writer only.
+- New in v0.2.1: a still-picture prompt for every shot that is not filmed, location extra views, **Make every missing picture**, a picture added by hand for an extra view or a storyboard frame. Checked in a headless browser at 1280x800 with the practice tools, in one Muse ZIP and in one PDF; the course checkers pass on the exported files of both samples. Not tried: the Tauri window, a real writer or image tool on the new steps, and the still prompts in any image tool.
 - Stub: Seedance direct API (`seedance-ark`).
 
 ## Releases

@@ -7,12 +7,12 @@ import { storySoFar } from "../shared/continuity";
 import * as D from "../shared/draft";
 import { resolutionOf, shapeOf } from "../shared/frame";
 import { isCard } from "../shared/scenes";
-import { panelImagePrompt } from "../shared/studio";
+import { panelImagePrompt, referencePictures } from "../shared/studio";
 import { scriptTitle } from "../shared/kinds";
 import { DISCLOSURE_ROW, SHEET_ASPECT, backplatePrompt, buildPrompt, changedParts, characterSheetPrompt, missingIdentity, resolveCharacter, resolveLocation, promptText, attachmentsFor } from "../shared/prompt";
 import * as R from "../shared/rules";
 import { forKind, kindOf, isDrama } from "../shared/kinds";
-import type { ArcEpisode, BatchEstimate, Beat, CheckResult, EdlRow, JobPlan, PromptLogRow, PromptParts, Script, Series, Shot, ShotPrompt } from "../shared/types";
+import type { ArcEpisode, BatchEstimate, Beat, CheckResult, EdlRow, JobPlan, PromptLogRow, PromptParts, ReferenceView, Script, Series, Shot, ShotPrompt } from "../shared/types";
 import { PROMPT_PART_LABELS, pad2 } from "../shared/types";
 import { log, redact } from "./env";
 import { media, writer } from "./providers/registry";
@@ -131,12 +131,14 @@ export function buildPrompts(id: string, n: number): { prompts: ShotPrompt[]; ke
 }
 
 /**
- * The series got a new shape: rewrite the shape in prompts that were never filmed and in the edit
- * settings. A filmed shot keeps its prompt, because the clip really was made in the old shape.
+ * The series got a new shape: rewrite the shape in prompts that were never filmed, in extra views that
+ * have no picture and in the edit settings. A filmed shot keeps its prompt, because the clip really was made in the old shape.
  */
 export function reshape(id: string, before: string) {
   const series = W.loadSeries(id);
   const [from, to] = [shapeOf(before).words, shapeOf(series.format.aspect_ratio).words];
+  const turn = <T extends { reference_set?: ReferenceView[] }>(x: T): T => (x.reference_set ? { ...x, reference_set: x.reference_set.map((v) => (v.image ? v : { ...v, prompt: v.prompt.replace(from, to) })) } : x);
+  if (from !== to) W.saveSeries({ ...series, characters: series.characters.map(turn), locations: series.locations.map(turn) });
   for (const { n } of W.loadSeason(id).episodes) {
     const ep = W.loadEpisode(id, n);
     if (ep.prompts.length) W.savePrompts(id, n, ep.prompts.map((p) => (ep.log.some((r) => r.shot === String(p.shot)) ? p : { ...p, parts: { ...p.parts, shot_type: p.parts.shot_type.includes(from) ? p.parts.shot_type.replace(from, to) : `${p.parts.shot_type}, ${to}` } })));
@@ -157,19 +159,48 @@ export function attachReferences(series: Series, n: number) {
   );
 }
 
-/** A picture made by hand (in Muse, ChatGPT or any other tool) for the character set or the location set. */
-export function addPicture(id: string, kind: "char" | "place", key: string, ext: string, data: Buffer) {
+/** A sheet or a place picture changed: every episode's unfilmed prompts pick it up. */
+function attachEverywhere(id: string) {
   const series = W.loadSeries(id);
-  if (!(kind === "char" ? series.characters : series.locations).some((x) => x.id === key)) throw new Error(kind === "char" ? "There is no such character." : "There is no such place.");
-  const base = `${kind === "char" ? "char" : "bg"}-${key.replace(/[^\w-]+/g, "-")}-added`;
-  fs.mkdirSync(W.inside(id, "refs"), { recursive: true });
+  for (const { n } of W.loadSeason(id).episodes) if (W.loadEpisode(id, n).prompts.length) attachReferences(series, n);
+}
+
+/** Write an added picture beside the others. An earlier one is kept. Returns its path in the series folder. */
+function keepPicture(id: string, base: string, ext: string, data: Buffer): string {
+  fs.mkdirSync(path.dirname(W.inside(id, base)), { recursive: true });
   let i = 1;
-  while (["png", "jpg", "webp"].some((x) => fs.existsSync(W.inside(id, `refs/${base}-${i}.${x}`)))) i++; // an earlier picture is kept
-  const rel = `refs/${base}-${i}.${ext}`;
+  while (["png", "jpg", "webp"].some((x) => fs.existsSync(W.inside(id, `${base}-${i}.${x}`)))) i++;
+  const rel = `${base}-${i}.${ext}`;
   fs.writeFileSync(W.inside(id, rel), data);
-  const next: Series = kind === "char" ? { ...series, characters: series.characters.map((x) => (x.id === key ? { ...x, reference_image: rel } : x)) } : { ...series, locations: series.locations.map((x) => (x.id === key ? { ...x, backplate: rel } : x)) };
-  W.saveSeries(next);
-  for (const { n } of W.loadSeason(id).episodes) if (W.loadEpisode(id, n).prompts.length) attachReferences(next, n);
+  return rel;
+}
+
+/** A picture made by hand (in Muse, ChatGPT or any other tool) for the character set or the location set. View 1, 2, ... is an extra view; 0 is the main picture. */
+export function addPicture(id: string, kind: "char" | "place", key: string, ext: string, data: Buffer, view = 0) {
+  const series = W.loadSeries(id);
+  const x = (kind === "char" ? series.characters : series.locations).find((y) => y.id === key);
+  if (!x) throw new Error(kind === "char" ? "There is no such character." : "There is no such place.");
+  if (view && !x.reference_set?.[view - 1]) throw new Error("There is no such extra view.");
+  const safe = key.replace(/[^\w-]+/g, "-");
+  const rel = keepPicture(id, `refs/${view ? `${kind === "char" ? "view" : "place"}-${safe}-${view}` : `${kind === "char" ? "char" : "bg"}-${safe}`}-added`, ext, data);
+  const setView = <T extends { reference_set?: ReferenceView[] }>(y: T): T => ({ ...y, reference_set: y.reference_set!.map((v, j) => (j === view - 1 ? { ...v, image: rel } : v)) });
+  W.saveSeries(
+    kind === "char"
+      ? { ...series, characters: series.characters.map((c) => (c.id !== key ? c : view ? setView(c) : { ...c, reference_image: rel })) }
+      : { ...series, locations: series.locations.map((l) => (l.id !== key ? l : view ? setView(l) : { ...l, backplate: rel })) },
+  );
+  if (!view) attachEverywhere(id);
+}
+
+/** A picture made by hand for one shot. It becomes the storyboard frame, which the edit uses when the shot is not filmed. */
+export function addFrame(id: string, n: number, shot: number, ext: string, data: Buffer) {
+  const ep = W.loadEpisode(id, n);
+  const s = ep.shots.find((x) => x.shot === shot);
+  if (!s || isCard(s)) throw new Error("This shot takes no picture.");
+  if (!ep.storyboard.some((p) => p.shot === shot)) throw new Error("Write the storyboard first, then add its pictures.");
+  const folder = path.relative(W.seriesDir(id), W.episodeDir(id, n)).split(path.sep).join("/");
+  const rel = keepPicture(id, `${folder}/assets/board-${pad2(shot)}-added`, ext, data);
+  W.saveStoryboard(id, n, ep.storyboard.map((p) => (p.shot === shot ? { ...p, image: rel } : p)));
 }
 
 /** A clip made elsewhere (Muse, Higgsfield, ChatGPT) from the copied prompt becomes the next version of its shot. */
@@ -213,7 +244,7 @@ export function refinePrompt(id: string, n: number, shot: number, part: keyof Pr
 }
 
 // ------------------------------------------------------------------ generation jobs, behind a cost confirmation
-export type Scope = "refs" | "views" | "board" | "shots" | "voices";
+export type Scope = "refs" | "views" | "sets" | "board" | "shots" | "voices";
 interface Planned extends JobPlan {
   job: MediaJob;
   logShot: string; // "" = not a Prompt Log item (storyboard frames, extra reference views)
@@ -234,6 +265,15 @@ function plan(id: string, n: number, scope: Scope, only?: string[]): Planned[] {
   const aspect = series.format.aspect_ratio || "9:16";
   // A mock placeholder is not a real picture: once a real image tool is chosen, it counts as missing.
   const have = (file: string) => !!file && fs.existsSync(path.join(dir, file)) && !(series.providers.image !== "mock" && file.endsWith(".svg"));
+  if (scope === "sets") {
+    // Everything both sets still miss. Main pictures first: the extra views copy them, so they wait for the next batch.
+    const wanted = new Set(referencePictures(series).map((r) => r.key)); // a person or place that is not described yet has nothing to draw
+    const next = (s: Scope) => plan(id, n, s).filter((j) => wanted.has(j.target) && (!only || only.includes(j.target)));
+    const main = next("refs");
+    return main.length ? main : next("views");
+  }
+  // An extra view is drawn from the words its card shows, with the main picture beside it when there is one.
+  const words = (key: string) => referencePictures(series, onDisk).find((r) => r.key === key);
   if (scope === "refs") {
     for (const c of series.characters) {
       const key = `char-${c.id}`;
@@ -269,10 +309,25 @@ function plan(id: string, n: number, scope: Scope, only?: string[]): Planned[] {
         const sheet = have(c.reference_image) && !c.reference_image.endsWith(".svg") ? [W.inside(id, c.reference_image)] : [];
         out.push({
           kind: "image", target: key, provider: series.providers.image, seconds: 0, credits: null, note: `${c.name}: ${view.view}`, logShot: "", version: 1, change: "",
-          job: { kind: "image", label: `${c.name}: ${view.view}`, prompt: view.prompt, references: sheet, seconds: 0, aspect, outBase: path.join(dir, "refs", `${key}-${Date.now().toString(36)}`) },
+          job: { kind: "image", label: `${c.name}: ${view.view}`, prompt: words(key)?.text ?? view.prompt, references: sheet, seconds: 0, aspect, outBase: path.join(dir, "refs", `${key}-${Date.now().toString(36)}`) },
           after: (file) => {
             const s = W.loadSeries(id);
             W.saveSeries({ ...s, characters: s.characters.map((x) => (x.id === c.id ? { ...x, reference_set: (x.reference_set ?? []).map((v, j) => (j === i ? { ...v, image: rel(file) } : v)) } : x)) });
+          },
+        });
+      });
+    }
+    for (const l of series.locations) {
+      (l.reference_set ?? []).forEach((view, i) => {
+        const key = `place-${l.id}-${i + 1}`;
+        if (only ? !only.includes(key) && !only.includes(`bg-${l.id}`) : have(view.image)) return;
+        const main = have(l.backplate) && !l.backplate.endsWith(".svg") ? [W.inside(id, l.backplate)] : [];
+        out.push({
+          kind: "image", target: key, provider: series.providers.image, seconds: 0, credits: null, note: `${l.name}: ${view.view}`, logShot: "", version: 1, change: "",
+          job: { kind: "image", label: `${l.name}: ${view.view}`, prompt: words(key)?.text ?? view.prompt, references: main, seconds: 0, aspect, outBase: path.join(dir, "refs", `${key}-${Date.now().toString(36)}`) },
+          after: (file) => {
+            const s = W.loadSeries(id);
+            W.saveSeries({ ...s, locations: s.locations.map((x) => (x.id === l.id ? { ...x, reference_set: (x.reference_set ?? []).map((v, j) => (j === i ? { ...v, image: rel(file) } : v)) } : x)) });
           },
         });
       });
@@ -337,7 +392,15 @@ function tokenFor(jobs: Planned[], credits: number): string {
 /** What a batch would do and cost. Nothing is generated here. */
 export async function estimate(id: string, n: number, scope: Scope, only?: string[]): Promise<BatchEstimate & { planned: Planned[] }> {
   const settings = W.getSettings();
-  const jobs = plan(id, n, scope, only);
+  const all = plan(id, n, scope, only);
+  // "Everything missing" is often more than one run allows: take what fits and say how many are left.
+  const jobs = scope === "sets" ? all.slice(0, settings.max_jobs_per_run) : all;
+  let later = 0;
+  if (scope === "sets") {
+    const batch = new Set(all.map((j) => j.target));
+    const described = new Set(referencePictures(W.loadSeries(id)).map((r) => r.key));
+    later = all.length - jobs.length + plan(id, n, "views").filter((j) => described.has(j.target) && !batch.has(j.target) && (!only || only.includes(j.target))).length;
+  }
   let total = 0;
   let unknown = false;
   let paid = false;
@@ -358,7 +421,7 @@ export async function estimate(id: string, n: number, scope: Scope, only?: strin
   else if (paid && unknown) blocked ||= "The provider could not quote a cost for this batch, so it will not run. Check that you are signed in to the provider.";
   else if (paid && total > settings.max_credits_per_run) blocked ||= `This batch costs about ${total} credits. The cap is ${settings.max_credits_per_run} per run.`;
   return {
-    token: tokenFor(jobs, total), jobs: jobs.map(({ kind, target, provider, seconds, credits, note }) => ({ kind, target, provider, seconds, credits, note })),
+    token: tokenFor(jobs, total), jobs: jobs.map(({ kind, target, provider, seconds, credits, note }) => ({ kind, target, provider, seconds, credits, note })), ...(later && { later }),
     total_credits: total, unknown_cost: unknown, paid, allowed: !blocked, blocked_reason: blocked, cap_jobs: settings.max_jobs_per_run, cap_credits: settings.max_credits_per_run, planned: jobs,
   };
 }
@@ -408,6 +471,7 @@ export async function generate(id: string, n: number, scope: Scope, token: strin
       results.push({ target: j.target, ok: false, error: redact(e instanceof Error ? e.message : String(e)) });
     }
   }
+  if ((scope === "refs" || scope === "sets") && results.some((r) => r.ok)) attachEverywhere(id);
   if (scope === "shots" && results.some((r) => r.ok)) W.setEpisodeStatus(id, n, "generated");
   return { results, spent_credits_estimate: est.total_credits };
 }

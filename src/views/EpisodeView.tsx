@@ -330,6 +330,7 @@ export function CostDialog({ est, onCancel, onConfirm }: { est: BatchEstimate; o
             </li>
           ))}
         </ul>
+        {!!est.later && est.allowed && <p className="muted">{est.later} more picture{est.later === 1 ? "" : "s"} to draw after this. You are asked again first.</p>}
         {!est.allowed && <p className="err" role="alert">{est.blocked_reason}</p>}
         <div className="actions end">
           <button className="ghost" onClick={onCancel}>Cancel</button>

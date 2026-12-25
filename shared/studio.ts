@@ -2,7 +2,8 @@
 // reference sets, storyboard panels and writer-polished video prompts.
 import { shapeOf } from "./frame";
 import { isDrama, kindOf } from "./kinds";
-import type { Character, PromptParts, ReferenceView, Series, Shot, ShotPrompt, StoryboardPanel } from "./types";
+import { PICTURE_FOLDER, SHEET_ASPECT, backplatePrompt, characterSheetPrompt, isPicture, pictureName } from "./prompt";
+import type { Character, Location, PromptParts, ReferenceView, Series, Shot, ShotPrompt, StoryboardPanel } from "./types";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v)).trim();
 const arr = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
@@ -56,8 +57,8 @@ export function readBible(json: unknown, series: Series): Series {
 // The sheet already holds the front, the back and the face. These are extra, for scenes that need them.
 export const REFERENCE_VIEWS = ["Three-quarter view", "Profile", "Face close-up, emotional", "Signature object detail"];
 
-const viewPrompt = (c: Character, view: string) =>
-  `Character reference photo, vertical 9:16, ${view.toLowerCase()}: one ${c.noun || "person"}, ${c.look.trim().replace(/\.$/, "")}; ${c.identity.join(", ")}; plain warm-grey studio background; soft even light; no text.`;
+const viewPrompt = (series: Series, c: Character, view: string) =>
+  `Character reference photo, ${shapeOf(series.format.aspect_ratio).words}, ${view.toLowerCase()}: one ${c.noun || "person"}, ${c.look.trim().replace(/\.$/, "")}; ${c.identity.join(", ")}; plain mid-grey studio background; soft even light; no text.`;
 
 export function refSetBrief(series: Series, c: Character): string {
   return [
@@ -69,17 +70,17 @@ export function refSetBrief(series: Series, c: Character): string {
     `VIEWS: ${REFERENCE_VIEWS.join("; ")}`,
     "RULES:",
     "- Every prompt describes the same person with the same face, hair, clothes and object, and quotes every identity word exactly.",
-    "- Plain warm-grey studio background, soft even light, one person, no text.",
+    `- Each is one ${shapeOf(series.format.aspect_ratio).words} photograph: plain mid-grey studio background, soft even light, one person, no text.`,
     'OUTPUT: {"views":[{"view":"","prompt":""}]} with one row per view, in the order given.',
   ].join("\n");
 }
 
-export const draftRefSet = (c: Character): ReferenceView[] => REFERENCE_VIEWS.map((view) => ({ view, prompt: viewPrompt(c, view), image: "" }));
+export const draftRefSet = (series: Series, c: Character): ReferenceView[] => REFERENCE_VIEWS.map((view) => ({ view, prompt: viewPrompt(series, c, view), image: "" }));
 
-export function readRefSet(json: unknown, c: Character): ReferenceView[] {
+export function readRefSet(json: unknown, series: Series, c: Character): ReferenceView[] {
   const rows = arr((json as { views?: unknown })?.views);
   if (!rows.length) throw new Error("The writer returned no views.");
-  return draftRefSet(c).map((d, i) => {
+  return draftRefSet(series, c).map((d, i) => {
     const row = rows.find((r) => str(r.view).toLowerCase() === d.view.toLowerCase()) ?? rows[i];
     let prompt = line(row?.prompt);
     if (!prompt) return d;
@@ -88,6 +89,103 @@ export function readRefSet(json: unknown, c: Character): ReferenceView[] {
     if (lost.length) prompt = `${prompt.replace(/\.$/, "")}; ${lost.join(", ")}.`;
     return { ...d, prompt };
   });
+}
+
+// ------------------------------------------------------------------ location reference sets
+// The main picture shows the place once. These show the same empty place from other sides, so the model
+// guesses less when the camera moves. The rules of a place: nobody in it, its own light, no readable signs.
+export const PLACE_VIEWS = ["Three-quarter view", "Opposite side", "Background for close-ups", "Detail close-up"];
+const PLACE_WORDS: Record<string, string> = {
+  "Three-quarter view": "a three-quarter view from one corner, so the floor, the back wall and the main furniture all show",
+  "Opposite side": "the same place seen from the opposite side, looking back towards where the first picture was taken",
+  "Background for close-ups": "a tighter view at the height of a face, softly out of focus, with clear space in the middle for an actor",
+  "Detail close-up": "a close-up of the one object or surface that makes this place easy to recognise",
+};
+const PLACE_RULES = ["no people", "no readable signs"];
+
+const placePrompt = (series: Series, l: Location, view: string) =>
+  `Location reference photo, ${shapeOf(series.format.aspect_ratio).words}, ${PLACE_WORDS[view]}: ${l.description.trim().replace(/\.$/, "")}; ${l.lighting.trim().replace(/\.$/, "") || "one warm key light, soft shadows"}; ${PLACE_RULES.join("; ")}; static camera; photorealistic.`;
+
+export function placeSetBrief(series: Series, l: Location): string {
+  return [
+    `SERIES: ${series.title}. LOGLINE: ${series.logline.text}`,
+    `STYLE: ${series.style.look}`,
+    `PLACE: ${JSON.stringify({ name: l.name, description: l.description, lighting: l.lighting })}`,
+    "",
+    "TASK: write the reference set for this place, one image prompt per view.",
+    `VIEWS: ${PLACE_VIEWS.map((v) => `${v} (${PLACE_WORDS[v]})`).join("; ")}`,
+    "RULES:",
+    "- Every prompt describes the same place: same furniture, materials, colours and time of day. Add nothing that is not in the description.",
+    `- Quote the lighting exactly: ${l.lighting}`,
+    `- Each is one ${shapeOf(series.format.aspect_ratio).words} photograph of the empty place. No people, no readable signs, no text.`,
+    'OUTPUT: {"views":[{"view":"","prompt":""}]} with one row per view, in the order given.',
+  ].join("\n");
+}
+
+export const draftPlaceSet = (series: Series, l: Location): ReferenceView[] => PLACE_VIEWS.map((view) => ({ view, prompt: placePrompt(series, l, view), image: "" }));
+
+export function readPlaceSet(json: unknown, series: Series, l: Location): ReferenceView[] {
+  const rows = arr((json as { views?: unknown })?.views);
+  if (!rows.length) throw new Error("The writer returned no views.");
+  return draftPlaceSet(series, l).map((d, i) => {
+    const row = rows.find((r) => str(r.view).toLowerCase() === d.view.toLowerCase()) ?? rows[i];
+    const prompt = line(row?.prompt);
+    if (!prompt) return d;
+    // The light and the empty-place rules are added by code if the writer dropped one.
+    const lost = [l.lighting.trim().replace(/\.$/, ""), ...PLACE_RULES].filter((w) => w && !prompt.toLowerCase().includes(w.toLowerCase()));
+    return { ...d, prompt: lost.length ? `${prompt.replace(/\.$/, "")}; ${lost.join("; ")}.` : prompt };
+  });
+}
+
+// ------------------------------------------------------------------ every picture of both sets
+const SAME_AS = {
+  person: " Keep the face, hair, clothes and object exactly as in the attached character sheet. Show one photograph, not a sheet and not panels.",
+  place: " Keep the furniture, materials, colours and light exactly as in the attached picture of the same place.",
+};
+/** One picture to make: in the app, or by pasting its prompt somewhere else. */
+export interface ReferencePicture {
+  key: string; // the batch target: char-<id>, view-<id>-N, bg-<id>, place-<id>-N
+  kind: "person" | "place";
+  id: string; // the person or the place
+  name: string; // "Rachel Seah"
+  view: string; // "" for the main picture, else "Profile"
+  main: boolean; // make these first: the extra views copy them
+  text: string; // the whole prompt: what the card shows and copies, what the ZIP carries and what the app draws from
+  attach: string; // the main picture's file name, for an extra view whose main picture is there
+  aspect: string;
+  image: string; // what the series has now, a practice placeholder included
+  rel: string; // the same when it is a real picture that is there, else ""
+  file: string; // char-rachel.png, loc-lobby-extra-2.png; no ending while there is no picture
+  path: string; // where it sits in the ZIPs
+}
+export function referencePictures(series: Series, has: (rel: string) => boolean = () => true): ReferencePicture[] {
+  const shape = shapeOf(series.format.aspect_ratio).id;
+  const there = (rel: string) => (isPicture(rel) && has(rel) ? rel : "");
+  const set = (kind: "person" | "place", x: Character | Location, image: string, prompt: string, aspect: string): ReferencePicture[] => {
+    const [head, side] = kind === "person" ? ["char", "view"] : ["bg", "place"];
+    const rel = there(image);
+    const file = pictureName(kind, x.id, rel);
+    return [
+      { key: `${head}-${x.id}`, kind, id: x.id, name: x.name, view: "", main: true, text: prompt, attach: "", aspect, image, rel, file, path: `${PICTURE_FOLDER[kind]}/${file}` },
+      ...(x.reference_set ?? []).map((v, i): ReferencePicture => {
+        const mine = there(v.image);
+        const name = pictureName(kind, `${x.id}-extra-${i + 1}`, mine);
+        return { key: `${side}-${x.id}-${i + 1}`, kind, id: x.id, name: x.name, view: v.view, main: false, text: v.prompt + (rel ? SAME_AS[kind] : ""), attach: rel && file, aspect: shape, image: v.image, rel: mine, file: name, path: `${PICTURE_FOLDER[kind]}/extra/${name}` };
+      }),
+    ];
+  };
+  return [
+    ...series.characters.filter((c) => c.look.trim()).flatMap((c) => set("person", c, c.reference_image, characterSheetPrompt(series, c), SHEET_ASPECT)),
+    ...series.locations.filter((l) => l.description.trim()).flatMap((l) => set("place", l, l.backplate, backplatePrompt(series, l), shape)),
+  ];
+}
+/** picture-set-prompts.txt in every ZIP: the prompt behind each picture, and which ones are still to make. */
+export function picturesText(series: Series, has?: (rel: string) => boolean): string {
+  const rule = `\n\n${"-".repeat(72)}\n\n`;
+  const blocks = referencePictures(series, has).map((r) =>
+    [`${r.name}: ${r.main ? (r.kind === "person" ? "front, back and face" : "main picture") : r.view.toLowerCase()}`, r.rel ? `ALREADY MADE: ${r.path}` : `STILL TO MAKE. SAVE AS: ${r.file}.png`, `SHAPE: ${r.aspect}`, ...(r.main ? [] : [`ATTACH: ${r.attach ? `${PICTURE_FOLDER[r.kind]}/${r.attach}` : "make the main picture first, then attach it"}`]), "", "PICTURE PROMPT", r.text].join("\n"),
+  );
+  return `${series.title}: the prompts for the character set and the location set\nMake each main picture first, then its extra views with that picture attached. Extra views are optional.\nBring a picture back with LahLah Drama > Character Set or Location Set > Add a picture.${rule}${blocks.join(rule)}\n`;
 }
 
 // ------------------------------------------------------------------ storyboard

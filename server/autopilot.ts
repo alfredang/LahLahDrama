@@ -148,6 +148,8 @@ async function write(id: string, o: AutopilotOptions, nameIt: boolean) {
   );
   if (failure) throw failure;
 
+  // Prompts for the extra views of every person and place, ready to draw or paste. Drawing them is the user's choice.
+  S.draftSets(id);
   if (o.sheets) {
     await step(id, "Drawing the character sheets and places", true, () => batch(id, 1, "refs"));
     // Prompts were written before the pictures existed: attach them now.
