@@ -72,6 +72,8 @@ Push a tag `vX.Y.Z` (the version in `package.json`, `src-tauri/tauri.conf.json` 
 
 - The name was "Lahlah Drama" until 24 Dec 2026. The Mac disk ignores capitals, so `~/LahLah Drama` is the same folder as before. An older Electron app of the same name and bundle ID kept its series in `~/Documents/LahLah Drama`; this app does not read that folder.
 - Tests and trials: set `LAHLAH_DOWNLOADS` and `LAHLAH_VIDEO_CONTROL`, or they write to the real Downloads folder and the user's open LahLah Video project.
+- Unsaved edits: every view with a Save button sets `editing.dirty` (`src/clipboard.ts`). `refresh()` in `App.tsx` leaves the open view alone while it is set, and `go()` asks before leaving. Until v0.1.1 the autopilot poll saw "no run" as a change and reloaded the view every 6 seconds, wiping what was typed.
+- `series-bible.csv` has no ids: `bibleFromCsv` matches people by name first, because an id need not come from the full name (`rachel` is Rachel Seah).
 - An effect must not return a value: `useEffect(() => el.scrollIntoView())` blanked the page.
 - `window.confirm` does nothing in the desktop window; use the app's own dialog.
 

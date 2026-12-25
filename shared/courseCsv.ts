@@ -61,11 +61,13 @@ export function bibleFromCsv(text: string, existing: Character[] = []): { loglin
   const characters: Character[] = rows
     .filter((r) => r[0] === "character" && r[2])
     .map((r) => {
-      const id = slug(r[2].split(" ").slice(0, 2).join(" "));
-      const old = existing.find((c) => c.id === id);
+      const made = slug(r[2].split(" ").slice(0, 2).join(" "));
+      // The same person by name first: an id need not come from the full name ("rachel" is Rachel Seah).
+      const old = existing.find((c) => c.name.trim().toLowerCase() === r[2].toLowerCase()) ?? existing.find((c) => c.id === made);
       const role = (["lead", "opponent", "ally"].includes(r[1]) ? r[1] : "other") as CharacterRole;
       return {
-        id,
+        ...old, // the file has no pictures, extra views or voice: keep them
+        id: old?.id ?? made,
         role,
         name: r[2],
         want: r[3],

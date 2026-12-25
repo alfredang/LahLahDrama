@@ -1,6 +1,6 @@
 [package]
 name = "lahlah-drama"
-version = "0.1.0"
+version = "0.1.1"
 description = "LahLah Drama: storyboard, character sets, scripts, shots and prompts for vertical micro dramas"
 authors = ["Dr Alfred Ang"]
 license = "MIT"

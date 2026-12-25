@@ -37,12 +37,12 @@ const EPISODE_STEPS: Partial<Record<Tab, number[]>> = { scripts: [0, 1], shots: 
 export function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [view, setView] = useState<SeriesView | null>(null);
-  const [episode, setEpisode] = useState<Episode | null>(null);
+  const [strip, setStrip] = useState<{ id: string; n: number; episode: Episode } | null>(null);
   const [nav, setNav] = useState(readHash());
   const [rev, setRev] = useState(0); // bumped when files changed underneath an open view
   const [creating, setCreating] = useState(false);
   const [generating, setGenerating] = useState(false);
-  const [asking, setAsking] = useState<{ text: string; yes: () => void } | null>(null); // the app window has no window.confirm
+  const [asking, setAsking] = useState<{ text: string; yes: () => void; label?: string } | null>(null); // the app window has no window.confirm
   const [draft, setDraft] = useState({ title: "", episodes: 12, length: 60, aspect: "9:16" });
   const [premise, setPremise] = useState("");
   const [dark, setDark] = useState(() => (localStorage.getItem("theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark");
@@ -54,8 +54,13 @@ export function App() {
   }, [dark]);
 
   const go = useCallback((patch: Partial<ReturnType<typeof readHash>>) => {
-    const next = { ...readHash(), ...patch };
-    window.location.hash = `s=${next.id}&t=${next.tab}&ep=${next.ep}&v=${next.sub}`;
+    const now = readHash();
+    const next = { ...now, ...patch };
+    const leave = () => void (window.location.hash = `s=${next.id}&t=${next.tab}&ep=${next.ep}&v=${next.sub}`);
+    // Scripts, Shots and Prompts are one view, so moving between them keeps what was typed.
+    const place = (x: typeof now) => [x.id, x.ep, EPISODE_STEPS[x.tab] ? "steps" : x.tab, x.tab === "episodes" ? x.sub : ""].join("|");
+    if (!editing.dirty || place(now) === place(next)) return leave();
+    setAsking({ text: "You have changes that are not saved. Leave this page without saving them?", yes: leave, label: "Leave without saving" });
   }, []);
   const loadState = useCallback(() => a.run("", async () => setState(await api.state())), []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -74,7 +79,8 @@ export function App() {
   }, [nav.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const loadStrip = useCallback(() => {
     const at = readHash();
-    if (at.id) api.episode(at.id, at.ep).then((x) => setEpisode(x.episode)).catch(() => setEpisode(null));
+    const still = () => readHash().id === at.id && readHash().ep === at.ep;
+    if (at.id) api.episode(at.id, at.ep).then((x) => still() && setStrip({ id: at.id, n: at.ep, episode: x.episode })).catch(() => still() && setStrip(null));
   }, []);
   useEffect(loadStrip, [nav.id, nav.ep, nav.tab, rev, loadStrip]);
 
@@ -90,8 +96,9 @@ export function App() {
 
   // Files changed underneath: refresh the open view, unless it holds unsaved edits.
   const refresh = () => {
+    if (editing.dirty) return loadStrip();
     changed();
-    if (!editing.dirty) setRev((r) => r + 1);
+    setRev((r) => r + 1);
   };
 
   if (!view || !state)
@@ -105,6 +112,7 @@ export function App() {
 
   const series = view.series;
   const id = series.id;
+  const episode = strip?.id === id && strip.n === nav.ep ? strip.episode : null; // never another series' shots
   const writers = state.providers.filter((p) => p.kind === "writing");
   const images = state.providers.filter((p) => p.kind === "image");
   const writerLabel = series.providers.writing === "mock" ? "the practice writer" : writerName(series.providers.writing);
@@ -252,7 +260,7 @@ export function App() {
             <p>{asking.text}</p>
             <div className="actions end">
               <button className="btn" onClick={() => setAsking(null)}>Cancel</button>
-              <button className="btn primary" autoFocus onClick={() => { asking.yes(); setAsking(null); }}>Write again</button>
+              <button className="btn primary" autoFocus onClick={() => { asking.yes(); setAsking(null); }}>{asking.label ?? "Write again"}</button>
             </div>
           </div>
         </div>

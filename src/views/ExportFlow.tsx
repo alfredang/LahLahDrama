@@ -5,6 +5,7 @@ import { shapeOf } from "../../shared/frame";
 import { chatgptMessage } from "../../shared/prompt";
 import type { Series } from "../../shared/types";
 import { api, type Ready } from "../api";
+import { copyText } from "../clipboard";
 import { Status, useAction } from "../ui";
 
 interface Picked {
@@ -137,7 +138,7 @@ export function ExportFlow({ series, n, onChanged, onGo }: { series: Series; n: 
                 {tool === "chatgpt" ? (
                   <>
                     <button className="primary" disabled={busy} onClick={everything}>Save the ChatGPT ZIP</button>
-                    <button className="ghost" disabled={busy} onClick={() => a.run("", async () => (await navigator.clipboard.writeText(chatgptMessage(n)), "Message copied. Paste it in ChatGPT."))}>Copy the message</button>
+                    <button className="ghost" disabled={busy} onClick={() => a.run("", async () => (copyText(chatgptMessage(n)), "Message copied. Paste it in ChatGPT."))}>Copy the message</button>
                     <button className="ghost" disabled={busy} onClick={() => a.run("", async () => void (await api.openSite("chatgpt")))}>Open ChatGPT</button>
                   </>
                 ) : (

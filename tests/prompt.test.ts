@@ -107,7 +107,10 @@ describe("the course's file formats", () => {
     expect(csv.split("\n")[3]).toBe("part,id,name_or_title,a,b,c,d,e");
     const back = C.bibleFromCsv(csv, series.characters);
     expect(back.logline).toBe(series.logline.text);
-    expect(back.characters.map((c) => [c.id, c.role])).toEqual([["mei-lin", "lead"], ["vivian-lau", "opponent"], ["darren-koh", "ally"]]);
+    expect(back.characters.map((c) => [c.id, c.role])).toEqual([["mei-lin", "lead"], ["vivian", "opponent"], ["darren", "ally"]]);
+    // The same people keep their id, pictures and voice, whatever the id looks like.
+    const kept = [{ ...series.characters[0], id: "lead-1", reference_image: "refs/char-lead-1.jpg", reference_set: [{ view: "Profile", prompt: "p", image: "refs/v.jpg" }] }];
+    expect(C.bibleFromCsv(csv, kept).characters[0]).toEqual(kept[0]);
     expect(back.arc).toHaveLength(6);
     expect(back.arc[3].stakes).toBe(4);
     expect(checkArc(back.arc.map((e, i) => ({ ...e, payoff: i === 5 ? "answered" : "" })), 6, series.series_question).ok).toBe(true);

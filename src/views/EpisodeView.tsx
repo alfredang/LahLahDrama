@@ -1,5 +1,5 @@
 // One episode, six steps: beats -> script -> shots -> prompts -> generate and log -> edit list and export.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { changedParts, renderPrompt, videoMessage } from "../../shared/prompt";
 import { spokenWords, wordLimit } from "../../shared/rules";
 import type { BatchEstimate, Beat, EdlRow, PromptLogRow, PromptParts, Script, ScriptLine, Series, Shot, ShotPrompt } from "../../shared/types";
@@ -9,9 +9,10 @@ import { copyText, editing } from "../clipboard";
 import { FRAMING_WORDS, HOW_WORDS, PART_WORDS, plain } from "../../shared/plain";
 import { Checks, FilePick, Grid, Media, Status, useAction, writerName, type Col } from "../ui";
 
+type Kind = "beats" | "script" | "shots" | "edl";
 const STEPS = ["Outline", "Script", "Shots", "Prompts", "Make and check", "Edit list"] as const;
 const BEAT_COLS: Col<Beat>[] = [
-  { key: "beat", label: "Part", width: "10rem", type: "select", options: ["hook", "setup", "turn", "escalation", "cliffhanger"], words: PART_WORDS },
+  { key: "beat", label: "Part", width: "13rem", type: "select", options: ["hook", "setup", "turn", "escalation", "cliffhanger"], words: PART_WORDS },
   { key: "start_sec", label: "Start (s)", width: "5.5rem", type: "number" },
   { key: "end_sec", label: "End (s)", width: "5.5rem", type: "number" },
   { key: "what_happens", label: "What we see" },
@@ -40,21 +41,26 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
   const [lines, setLines] = useState<ScriptLine[]>([]);
   const [shots, setShots] = useState<Shot[]>([]);
   const [edl, setEdl] = useState<EdlRow[]>([]);
-  const [dirty, setDirty] = useState("");
+  const [dirty, setDirtyList] = useState<Kind[]>([]); // the tables with unsaved edits
+  const unsaved = useRef<Kind[]>([]); // the same list, current inside a running action
+  const mark = (list: Kind[]) => setDirtyList((unsaved.current = list));
+  const setDirty = (k: Kind) => mark([...new Set([...unsaved.current, k])]);
   const [est, setEst] = useState<{ e: BatchEstimate; scope: string; only?: string[] } | null>(null);
   const a = useAction();
   useEffect(() => {
-    editing.dirty = !!dirty;
+    editing.dirty = dirty.length > 0;
     return () => void (editing.dirty = false);
   }, [dirty]);
 
-  const take = (x: EpView) => {
+  /** Show what the server has. `fresh` is the table that was just saved or written: the others keep unsaved edits. */
+  const take = (x: EpView, fresh?: Kind) => {
+    const keep = unsaved.current.filter((k) => k !== fresh);
     setV(x);
-    setBeats(x.episode.beats);
-    setLines(x.episode.script?.lines ?? []);
-    setShots(x.episode.shots);
-    setEdl(x.episode.edl);
-    setDirty("");
+    if (!keep.includes("beats")) setBeats(x.episode.beats);
+    if (!keep.includes("script")) setLines(x.episode.script?.lines ?? []);
+    if (!keep.includes("shots")) setShots(x.episode.shots);
+    if (!keep.includes("edl")) setEdl(x.episode.edl);
+    mark(keep);
   };
   useEffect(() => {
     setV(null);
@@ -66,7 +72,7 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
   const ep = v.episode;
   const L = series.format.episode_length_sec;
   const check = (name: string) => v.checks.filter((c) => c.name === name);
-  const act = (label: string, fn: () => Promise<EpView>, done?: (x: EpView) => string) => a.run(label, async () => { const x = await fn(); take(x); onSeriesChanged(); return done?.(x); });
+  const act = (label: string, fn: () => Promise<EpView>, done?: (x: EpView) => string, fresh?: Kind) => a.run(label, async () => { const x = await fn(); take(x, fresh); onSeriesChanged(); return done?.(x); });
   const title = `${series.title.toUpperCase()} · EPISODE ${n} · ${(ep.arc?.title ?? "").toUpperCase()}`;
   const words = spokenWords({ title, lines });
   const done = [ep.beats.length > 0, !!ep.script, ep.shots.length > 0, ep.prompts.length > 0, ep.log.some((r) => r.accepted.toLowerCase() === "yes"), ep.exported.length > 0];
@@ -118,12 +124,12 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
           <div className="card-head">
             <p className="muted">The episode in five parts. Show the first striking image (hook) by second {series.format.hook_deadline_sec}, put the surprise (turn) in the first half, and end on an open question (cliffhanger).</p>
             <div className="actions">
-              <FilePick label="Import CSV" accept=".csv" onText={(t) => a.run("Importing", async () => (await api.importCsv(id, "beats", t, n), take(await api.episode(id, n)), "Outline imported."))} />
+              <FilePick label="Import CSV" accept=".csv" onText={(t) => a.run("Importing", async () => (await api.importCsv(id, "beats", t, n), take(await api.episode(id, n), "beats"), "Outline imported."))} />
               <a className="ghost small button" href={api.csvUrl(id, "beats", n)}>Export CSV</a>
-              <button className="ghost" disabled={!!a.busy || !ep.arc} onClick={() => act("Writing the outline", () => api.post(id, n, "beats/generate"), (x) => `Outline drafted by ${x.by}.`)}>
+              <button className="ghost" disabled={!!a.busy || !ep.arc} onClick={() => act("Writing the outline", () => api.post(id, n, "beats/generate"), (x) => `Outline drafted by ${x.by}.`, "beats")}>
                 Draft with {writerLabel}
               </button>
-              <button className="primary" disabled={dirty !== "beats"} onClick={() => act("Saving", () => api.put(id, n, "beats", beats), () => "Saved to beat-sheet.csv.")}>
+              <button className="primary" disabled={!dirty.includes("beats")} onClick={() => act("Saving", () => api.put(id, n, "beats", beats), () => "Saved to beat-sheet.csv.", "beats")}>
                 Save
               </button>
             </div>
@@ -140,12 +146,12 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
               <b className={words > wordLimit(L) ? "over" : ""}>{words}</b> of {wordLimit(L)} spoken words for {L} seconds. Say less than the picture: cut every line that describes what we can already see.
             </p>
             <div className="actions">
-              <FilePick label="Import script.txt" accept=".txt" onText={(t) => a.run("Importing", async () => (await api.importCsv(id, "script", t, n), take(await api.episode(id, n)), "Script imported."))} />
+              <FilePick label="Import script.txt" accept=".txt" onText={(t) => a.run("Importing", async () => (await api.importCsv(id, "script", t, n), take(await api.episode(id, n), "script"), "Script imported."))} />
               <a className="ghost small button" href={api.csvUrl(id, "script", n)}>Export script.txt</a>
-              <button className="ghost" disabled={!!a.busy || !ep.beats.length} onClick={() => act("Writing the script", () => api.post(id, n, "script/generate"), (x) => `Script drafted by ${x.by}.`)}>
+              <button className="ghost" disabled={!!a.busy || !ep.beats.length} onClick={() => act("Writing the script", () => api.post(id, n, "script/generate"), (x) => `Script drafted by ${x.by}.`, "script")}>
                 Draft with {writerLabel}
               </button>
-              <button className="primary" disabled={dirty !== "script"} onClick={() => act("Saving", () => api.put(id, n, "script", { title, lines }), () => "Saved to script.txt.")}>
+              <button className="primary" disabled={!dirty.includes("script")} onClick={() => act("Saving", () => api.put(id, n, "script", { title, lines }), () => "Saved to script.txt.", "script")}>
                 Save
               </button>
             </div>
@@ -160,12 +166,12 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
           <div className="card-head">
             <p className="muted">One character and one action per shot, 10 seconds at most. Choose how each one is made: <b>Film with AI</b>, <b>Suggest it</b> (a sound or a reaction tells it), or <b>Make in the editor</b> (words on screen, phone screens, the end card). Shots with readable words go to the editor for you.</p>
             <div className="actions">
-              <FilePick label="Import CSV" accept=".csv" onText={(t) => a.run("Importing", async () => (await api.importCsv(id, "shots", t, n), take(await api.episode(id, n)), "Shot list imported."))} />
+              <FilePick label="Import CSV" accept=".csv" onText={(t) => a.run("Importing", async () => (await api.importCsv(id, "shots", t, n), take(await api.episode(id, n), "shots"), "Shot list imported."))} />
               <a className="ghost small button" href={api.csvUrl(id, "shots", n)}>Export CSV</a>
-              <button className="ghost" disabled={!!a.busy || !ep.beats.length} onClick={() => act("Writing the shot list", () => api.post(id, n, "shots/generate"), (x) => `Shot list drafted by ${x.by}.`)}>
+              <button className="ghost" disabled={!!a.busy || !ep.beats.length} onClick={() => act("Writing the shot list", () => api.post(id, n, "shots/generate"), (x) => `Shot list drafted by ${x.by}.`, "shots")}>
                 Draft with {writerLabel}
               </button>
-              <button className="primary" disabled={dirty !== "shots"} onClick={() => act("Saving", () => api.put(id, n, "shots", shots), (x) => (x.forced_to_editor?.length ? `Saved. Shot ${x.forced_to_editor.join(", ")} shows readable words, so it will be made in the editor.` : "Saved to shot-list.csv."))}>
+              <button className="primary" disabled={!dirty.includes("shots")} onClick={() => act("Saving", () => api.put(id, n, "shots", shots), (x) => (x.forced_to_editor?.length ? `Saved. Shot ${x.forced_to_editor.join(", ")} shows readable words, so it will be made in the editor.` : "Saved to shot-list.csv."), "shots")}>
                 Save
               </button>
             </div>
@@ -235,14 +241,14 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
           <div className="card-head">
             <p className="muted">The order of the shots and why each cut is there. Note at least one thing you fixed so the shots match, such as hair, clothes or props. Build a folder for CapCut or another editor here too.</p>
             <div className="actions">
-              <button className="ghost" disabled={!!a.busy || !ep.shots.length} onClick={() => act("Building the edit list", () => api.post(id, n, "edl/build"), () => "Edit list built from the shot list. Your reasons and fixes were kept.")}>
+              <button className="ghost" disabled={!!a.busy || !ep.shots.length || dirty.includes("edl")} onClick={() => act("Building the edit list", () => api.post(id, n, "edl/build"), () => "Edit list built from the shot list. Your reasons and fixes were kept.", "edl")}>
                 {ep.edl.length ? "Refresh from the shot list" : "Build the edit list"}
               </button>
               <a className="ghost small button" href={api.csvUrl(id, "edl", n)}>Export CSV</a>
-              <button className="ghost" disabled={dirty !== "edl"} onClick={() => act("Saving", () => api.put(id, n, "edl", edl), () => "Saved to edit-decision-list.csv.")}>
+              <button className="ghost" disabled={!dirty.includes("edl")} onClick={() => act("Saving", () => api.put(id, n, "edl", edl), () => "Saved to edit-decision-list.csv.", "edl")}>
                 Save
               </button>
-              <button className="ghost" disabled={!!a.busy || !ep.shots.length || dirty === "edl"} onClick={() => act("Building the editor folder", () => api.post(id, n, "export"), (x) => `Editor folder ready: ${x.files?.length} files in ${x.dir}${x.notes?.length ? `. Note: ${x.notes.join(" ")}` : ""}`)}>
+              <button className="ghost" disabled={!!a.busy || !ep.shots.length || dirty.includes("edl")} onClick={() => act("Building the editor folder", () => api.post(id, n, "export"), (x) => `Editor folder ready: ${x.files?.length} files in ${x.dir}${x.notes?.length ? `. Note: ${x.notes.join(" ")}` : ""}`)}>
                 Build editor folder
               </button>
             </div>

@@ -66,9 +66,9 @@ export function AutopilotBar({ seriesId, onProgress }: { seriesId: string; onPro
   latest.current = onProgress;
   const take = (r: AutopilotRun | null) => {
     setRun(r);
-    const key = r ? `${r.done}|${r.status}` : "";
+    const key = r ? `${r.done}|${r.status}` : "none"; // most series have no run: that is not a change
     if (seen.current && key !== seen.current) latest.current();
-    seen.current = key || "none";
+    seen.current = key;
   };
   useEffect(() => {
     seen.current = "";

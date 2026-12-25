@@ -1,7 +1,7 @@
 {
   "name": "lahlah-drama",
   "productName": "LahLah Drama",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "LahLah Drama: plan, write and generate a long vertical micro drama series, episode by episode, with the same characters and places throughout. Companion tool for the course Create Micro Drama with AI.",

@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import type { ArcEpisode, CharacterState, Continuity, Fact } from "../../shared/types";
 import { api, type SeriesView } from "../api";
+import { editing } from "../clipboard";
 import { Checks, Grid, Status, useAction, type Col } from "../ui";
 
 const ARC_COLS: Col<ArcEpisode>[] = [
-  { key: "title", label: "Title", width: "9%" },
-  { key: "hook", label: "First image (hook)", width: "19%" },
+  { key: "title", label: "Title", width: "11%" },
+  { key: "hook", label: "First image (hook)", width: "17%" },
   { key: "turn", label: "Surprise (turn)", width: "19%" },
   { key: "cliffhanger", label: "Ending (cliffhanger)", width: "19%" },
   { key: "stakes", label: "Tension 1 to 5", width: "5.5rem", type: "number" },
@@ -26,12 +27,16 @@ export function SeasonView({ view, onSaved, onOpen }: { view: SeriesView; onSave
   const [contDirty, setContDirty] = useState(false);
   const a = useAction();
   useEffect(() => {
-    setRows(view.season.episodes);
-    setCont(view.continuity);
+    // Saving one table must not wipe what is being typed in the other.
+    if (!dirty) setRows(view.season.episodes);
+    if (!contDirty) setCont(view.continuity);
     setCount(view.series.format.episode_count);
-    setDirty(false);
-    setContDirty(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
+  useEffect(() => {
+    editing.dirty = dirty || contDirty;
+    return () => void (editing.dirty = false);
+  }, [dirty, contDirty]);
 
   const blank = (): ArcEpisode => ({ n: rows.length + 1, title: "", hook: "", turn: "", cliffhanger: "", stakes: rows.length ? rows[rows.length - 1].stakes : 1, open_question: "", payoff: "", status: "planned" });
   const states: StateRow[] = Object.entries(cont.states).flatMap(([character, ss]) => ss.map((x) => ({ character, ...x })));
@@ -59,11 +64,11 @@ export function SeasonView({ view, onSaved, onOpen }: { view: SeriesView; onSave
             Episodes
             <input type="number" min={5} max={100} value={count} onChange={(e) => setCount(Number(e.target.value))} style={{ width: "4.5rem" }} />
           </label>
-          <button className="ghost" disabled={!!a.busy} onClick={() => a.run("Planning the episodes", async () => { const v = await api.generateArc(id, count, true); onSaved(v); return `${count} episodes planned by ${v.by}. Rows you already wrote were kept.`; })}>
+          <button className="ghost" disabled={!!a.busy} onClick={() => a.run("Planning the episodes", async () => { if (dirty) await api.saveSeason(id, { episodes: rows }); const v = await api.generateArc(id, count, true); setDirty(false); onSaved(v); return `${count} episodes planned by ${v.by}. Rows you already wrote were kept.`; })}>
             {rows.some((r) => r.hook) ? "Plan the remaining episodes" : "Plan the episodes"}
           </button>
           <a className="ghost small button" href={api.csvUrl(id, "bible")}>Export CSV</a>
-          <button className="primary" disabled={!dirty || !!a.busy} onClick={() => a.run("Saving", async () => (onSaved(await api.saveSeason(id, { episodes: rows })), "Episode plan saved."))}>
+          <button className="primary" disabled={!dirty || !!a.busy} onClick={() => a.run("Saving", async () => { const v = await api.saveSeason(id, { episodes: rows }); setDirty(false); onSaved(v); return "Episode plan saved."; })}>
             Save plan
           </button>
         </div>
@@ -98,7 +103,7 @@ export function SeasonView({ view, onSaved, onOpen }: { view: SeriesView; onSave
             <h3>The story so far</h3>
             <p className="muted">The writer reads these notes before each new episode, so episode 37 does not forget episode 3. Correct a line here and every later episode uses it.</p>
           </div>
-          <button className="primary" disabled={!contDirty || !!a.busy} onClick={() => a.run("Saving", async () => (onSaved(await api.saveContinuity(id, cont)), "Story so far saved."))}>
+          <button className="primary" disabled={!contDirty || !!a.busy} onClick={() => a.run("Saving", async () => { const v = await api.saveContinuity(id, cont); setContDirty(false); onSaved(v); return "Story so far saved."; })}>
             Save notes
           </button>
         </div>

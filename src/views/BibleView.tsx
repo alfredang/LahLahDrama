@@ -4,6 +4,7 @@ import type { Character, FormatSheet, Location, Series } from "../../shared/type
 import { slug } from "../../shared/types";
 import { api, type SeriesView } from "../api";
 import { resolutionOf, shapeOf } from "../../shared/frame";
+import { editing } from "../clipboard";
 import { Checks, Field, FilePick, ShapeSelect, Status, Text, useAction } from "../ui";
 
 const FORMAT_LABELS: [keyof FormatSheet, string, "n" | "t"][] = [
@@ -24,9 +25,18 @@ export function BibleView({ view, onSaved }: { view: SeriesView; onSaved: (v: Se
   const [dirty, setDirty] = useState(false);
   const a = useAction();
   useEffect(() => {
-    setS(view.series);
-    setDirty(false);
+    // Something else saved the series (the Writer menu, for one): keep what is being typed here.
+    setS((x) => (dirty ? { ...x, providers: view.series.providers } : view.series));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.series]);
+  useEffect(() => {
+    editing.dirty = dirty;
+    return () => void (editing.dirty = false);
+  }, [dirty]);
+  const take = (v: SeriesView) => {
+    setDirty(false);
+    onSaved(v);
+  };
   const up = (patch: Partial<Series>) => {
     setS({ ...s, ...patch });
     setDirty(true);
@@ -37,7 +47,7 @@ export function BibleView({ view, onSaved }: { view: SeriesView; onSaved: (v: Se
     a.run("Saving", async () => {
       // A new character gets a file-safe id from the name, once.
       const characters = s.characters.map((c, i) => ({ ...c, id: c.id && !["lead", "opponent", "ally", ""].includes(c.id) ? c.id : slug(c.name.split(" ").slice(0, 2).join(" ")) || `character-${i + 1}` }));
-      onSaved(await api.saveSeries({ ...s, characters, format: { ...s.format, series_title: s.title } }));
+      take(await api.saveSeries({ ...s, characters, format: { ...s.format, series_title: s.title } }));
       return "Saved. series.json, series-bible.csv and format-sheet.csv are up to date.";
     });
   const words = s.logline.text.trim().split(/\s+/).filter(Boolean).length;
@@ -50,7 +60,7 @@ export function BibleView({ view, onSaved }: { view: SeriesView; onSaved: (v: Se
           <p className="muted">The facts every episode uses: the story, the people, the places and the look. The course calls this page the series bible.</p>
         </div>
         <div className="actions">
-          <FilePick label="Import series-bible.csv" accept=".csv,text/csv" onText={(t) => a.run("Importing", async () => (await api.importCsv(s.id, "bible", t), onSaved(await api.series(s.id)), "Story and characters imported."))} />
+          <FilePick label="Import series-bible.csv" accept=".csv,text/csv" onText={(t) => a.run("Importing", async () => (await api.importCsv(s.id, "bible", t), take(await api.series(s.id)), "Story and characters imported."))} />
           <a className="ghost small button" href={api.csvUrl(s.id, "bible")}>Export series-bible.csv</a>
           <a className="ghost small button" href={api.csvUrl(s.id, "format")}>Export format-sheet.csv</a>
           <button className="primary" disabled={!dirty || !!a.busy} onClick={save}>
