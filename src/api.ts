@@ -1,3 +1,6 @@
+import type { FilmShot } from "../shared/prompt";
+import type { ReadyRow } from "../shared/readiness";
+import type { FilmTool } from "../shared/tools";
 import type { AutopilotRun, BatchEstimate, CheckResult, Continuity, Episode, ProviderInfo, Season, Series, Settings } from "../shared/types";
 
 export interface AppState {
@@ -18,6 +21,9 @@ export interface SeriesView {
 export interface EpisodeView {
   episode: Episode;
   checks: CheckResult[];
+  ready: ReadyRow[]; // the Pre-Production check
+  films: FilmShot[]; // one per shot to film, with the exact text every ZIP and the PDF carry
+  prompts_text: string;
   story_so_far: string;
   by?: string;
   kept?: number[];
@@ -46,7 +52,7 @@ export const api = {
   state: () => call<AppState>("GET", "/api/state"),
   saveSettings: (s: Partial<Settings>) => call<Settings>("PUT", "/api/settings", s),
   resetSample: () => call<{ id: string }>("POST", "/api/sample/reset", {}),
-  newSeries: (title: string, episodes: number, length: number, aspect: string) => call<{ id: string }>("POST", "/api/series", { title, episodes, length, aspect }),
+  newSeries: (title: string, episodes: number, length: number, aspect: string, kind: string) => call<{ id: string }>("POST", "/api/series", { title, episodes, length, aspect, kind }),
   series: (id: string) => call<SeriesView>("GET", `/api/series/${id}`),
   saveSeries: (s: Series) => call<SeriesView>("PUT", `/api/series/${s.id}`, { series: s }),
   saveSeason: (id: string, season: Season) => call<SeriesView>("PUT", `/api/series/${id}/season`, season),
@@ -63,8 +69,15 @@ export const api = {
   autopilotStatus: (id: string) => call<{ run: AutopilotRun | null }>("GET", `/api/series/${id}/autopilot`),
   autopilotDo: (id: string, what: "stop" | "resume" | "film", data: unknown = {}) => call<{ run: AutopilotRun | null }>("POST", `/api/series/${id}/autopilot/${what}`, data),
   higgsfieldLogin: () => call<{ ok: boolean }>("POST", "/api/higgsfield/login", {}),
-  openSite: (site: "gemini" | "meta" | "chatgpt") => call<{ ok: boolean }>("POST", `/api/open/${site}`, {}),
-  openRefs: (id: string) => call<{ ok: boolean }>("POST", `/api/series/${id}/refs/open`, {}),
+  openSite: (site: FilmTool) => call<{ ok: boolean }>("POST", `/api/open/${site}`, {}),
+  addPicture: async (id: string, kind: "char" | "place", key: string, f: File) => {
+    if (f.size > 25_000_000) throw new Error("That picture is larger than 25 MB. Save a smaller copy and add it again.");
+    const res = await fetch(`/api/series/${id}/refs/${kind}/${encodeURIComponent(key)}/picture`, { method: "POST", headers: { "content-type": f.type || "image/png" }, body: f });
+    const json = (await res.json()) as SeriesView & { error?: string };
+    if (!res.ok) throw new Error(json.error ?? `The server answered ${res.status}.`);
+    return json;
+  },
+  pack: (id: string, n: number) => call<{ file: string; pages: number; notes: string[] }>("POST", `${ep(id, n)}/pack`, {}),
   addClip: async (id: string, n: number, shot: number, tool: string, f: File) => {
     const res = await fetch(`${ep(id, n)}/clip/${shot}?tool=${tool}`, { method: "POST", headers: { "content-type": f.type || "video/mp4" }, body: f });
     const json = (await res.json()) as EpisodeView & { error?: string };
@@ -72,10 +85,11 @@ export const api = {
     return json;
   },
   ready: (id: string) => call<Ready>("GET", `/api/series/${id}/ready`),
-  museZip: (id: string, episodes: number[]) => call<{ file: string; clips: number; notes: string[] }>("POST", `/api/series/${id}/muse`, { episodes }),
+  toolZip: (id: string, episodes: number[], tool: FilmTool) => call<{ file: string; clips: number; notes: string[] }>("POST", `/api/series/${id}/muse`, { episodes, tool }),
   everythingZip: (id: string) => call<{ file: string; files: number; bytes: number; notes: string[] }>("POST", `/api/series/${id}/assets`, {}),
   openInVideo: (id: string, episodes: number[], replace: boolean) => call<{ opened: boolean; replaces?: string; title: string; notes: string[] }>("POST", `/api/series/${id}/video`, { episodes, replace }),
   undoAgent: (id: string) => call<{ restored: number }>("POST", `/api/series/${id}/agent/undo`, {}),
   estimate: (id: string, n: number, scope: string, only?: string[]) => call<BatchEstimate>("POST", `${ep(id, n)}/estimate`, { scope, only }),
-  file: (id: string, rel: string) => `/files/${id}/${rel.split("/").map(encodeURIComponent).join("/")}`,
+  download: (id: string, rel: string, name: string) => `${api.file(id, rel)}?download=${encodeURIComponent(name)}`,
+  file: (id: string, rel: string): string => `/files/${id}/${rel.split("/").map(encodeURIComponent).join("/")}`,
 };

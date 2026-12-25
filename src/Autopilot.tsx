@@ -1,14 +1,16 @@
 // "Generate a series": the storyline and the number of episodes in, a whole written (and filmed) series out.
 import { useEffect, useRef, useState } from "react";
+import { KINDS, findKind } from "../shared/kinds";
 import type { AutopilotRun, ProviderInfo } from "../shared/types";
 import { api } from "./api";
 import { ShapeSelect, Status, useAction } from "./ui";
 
 export function GenerateDialog({ providers, onClose, onStarted }: { providers: ProviderInfo[]; onClose: () => void; onStarted: (id: string) => Promise<void> }) {
   const has = (kind: ProviderInfo["kind"], id: string) => !!providers.find((p) => p.kind === kind && p.id === id)?.available;
-  const [q, setQ] = useState({ idea: "", title: "", episodes: 6, produce: 6, length: 60, aspect: "9:16", writing: has("writing", "claude-code") ? "claude-code" : "codex", sheets: has("image", "codex-image"), frames: false, video: "none", allow_paid: false });
+  const [q, setQ] = useState({ kind: KINDS[0].id as string, idea: "", title: "", episodes: 6, produce: 6, length: 60, aspect: "9:16", writing: has("writing", "claude-code") ? "claude-code" : "codex", sheets: has("image", "codex-image"), frames: false, video: "none", allow_paid: false });
   const a = useAction();
   const set = (patch: Partial<typeof q>) => setQ((x) => ({ ...x, ...patch }));
+  const kind = findKind(q.kind);
   const paid = q.video === "seedance-2.5" || q.video === "higgsfield-mcp";
   const mcp = has("video", "higgsfield-mcp");
   const noWriter = !has("writing", "claude-code") && !has("writing", "codex");
@@ -17,11 +19,16 @@ export function GenerateDialog({ providers, onClose, onStarted }: { providers: P
       <form className="dialog generate" onSubmit={(e) => { e.preventDefault(); a.run("Starting", async () => onStarted((await api.autopilot(q)).id)); }}>
         <h3>Generate a series</h3>
         <p className="muted">Describe the story. The app writes the characters, episodes, scenes, script, shots, storyboard and prompts, then makes the video.</p>
+        <label>What are you making?
+          <select value={q.kind} onChange={(e) => { const k = findKind(e.target.value); const count = k.id === "drama" ? 6 : k.count; set({ kind: k.id, episodes: count, produce: count, length: k.length, aspect: k.aspect }); }}>
+            {KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+          </select>
+        </label>
         <textarea autoFocus rows={5} value={q.idea} aria-label="Your storyline" placeholder="Your rough storyline, e.g. A hawker's daughter comes home to save her father's stall and finds out who has been paying his rent for ten years." onChange={(e) => set({ idea: e.target.value })} />
         <div className="gen-grid">
-          <label>Episodes <input type="number" min={1} max={100} value={q.episodes} onChange={(e) => { const v = Number(e.target.value); set({ episodes: v, produce: v }); }} /></label>
+          <label>{kind.unit === "episode" ? "Episodes" : "Videos"} <input type="number" min={1} max={100} value={q.episodes} onChange={(e) => { const v = Number(e.target.value); set({ episodes: v, produce: v }); }} /></label>
           <label>Write in full now <input type="number" min={1} max={q.episodes} value={q.produce} onChange={(e) => set({ produce: Number(e.target.value) })} /></label>
-          <label>Seconds each <input type="number" min={45} max={180} value={q.length} onChange={(e) => set({ length: Number(e.target.value) })} /></label>
+          <label>Seconds each <input type="number" min={kind.range[0]} max={kind.range[1]} value={q.length} onChange={(e) => set({ length: Number(e.target.value) })} /></label>
           <label>Writer
             <select value={q.writing} onChange={(e) => set({ writing: e.target.value })}>
               <option value="claude-code" disabled={!has("writing", "claude-code")}>Claude Code</option>
@@ -35,7 +42,7 @@ export function GenerateDialog({ providers, onClose, onStarted }: { providers: P
               <option value="none">No video yet, write everything first</option>
               <option value="higgsfield-mcp">Higgsfield MCP{mcp ? "" : " (sign in needed)"}</option>
               <option value="seedance-2.5" disabled={!has("video", "seedance-2.5")}>Higgsfield CLI</option>
-              <option value="paste">I'll make the clips in Meta Muse or ChatGPT (no credits)</option>
+              <option value="paste">I'll film the prompts myself in Meta Muse, Higgsfield or ChatGPT</option>
               <option value="mock">Placeholder clips (free, for a timing check)</option>
             </select>
           </label>

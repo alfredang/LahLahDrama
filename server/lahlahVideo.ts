@@ -31,14 +31,14 @@ async function connect(): Promise<Status> {
   if (now) return now;
   if (process.platform === "darwin" && !process.env.LAHLAH_VIDEO_CONTROL) {
     const r = await run("open", ["-b", APP_ID], { timeoutMs: 10_000 });
-    if (r.code !== 0) throw new Error("LahLah Video is not installed on this Mac. Your edit file is still in the export pack.");
+    if (r.code !== 0) throw new Error("LahLah Video is not installed on this Mac. Your edit file, lahlah-edit.json, is still in the editor folder.");
     for (let i = 0; i < 40; i++) {
       await new Promise((ok) => setTimeout(ok, 500));
       const s = await ask();
       if (s) return s;
     }
   }
-  throw new Error("LahLah Video did not answer. Open it and check that Settings > API > Allow API control is on. Or use File > Open edit... there and choose lahlah-edit.json from the export pack.");
+  throw new Error("LahLah Video did not answer. Open it and check that Settings > API > Allow API control is on. Or press Build editor folder here, then use File > Open edit... there and choose lahlah-edit.json.");
 }
 
 /**

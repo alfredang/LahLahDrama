@@ -1,6 +1,7 @@
 // The storyboard: one panel per shot, grouped by scene, written by the chosen writer and drawn by the image tool.
 import { useEffect, useState } from "react";
 import { FRAMING_WORDS, HOW_WORDS } from "../../shared/plain";
+import { Unit } from "../../shared/kinds";
 import { isCard, onScreenText, scenesOf, spokenIn } from "../../shared/scenes";
 import type { Series } from "../../shared/types";
 import { epDir } from "../../shared/types";
@@ -33,7 +34,7 @@ export function StoryboardView({ series, n, writerLabel, onChanged }: { series: 
     <div className="view">
       <div className="view-head">
         <div>
-          <h2>Storyboard: episode {n}{ep.arc?.title ? `, ${ep.arc.title}` : ""}</h2>
+          <h2>Storyboard: {Unit(series).toLowerCase()} {n}{ep.arc?.title ? `, ${ep.arc.title}` : ""}</h2>
           <p className="muted">One panel per shot. Write the panels first, then draw the frames.</p>
         </div>
         <div className="actions">
@@ -45,7 +46,7 @@ export function StoryboardView({ series, n, writerLabel, onChanged }: { series: 
       </div>
       <Status a={a} />
       <Status a={batch.a} />
-      {!ep.shots.length && <p className="empty card">This episode has no shot list yet. Write it under Shots, or use “Draft the whole episode”.</p>}
+      {!ep.shots.length && <p className="empty card">No shot list yet. Write it under Shots, or use “Draft the whole {Unit(series).toLowerCase()}”.</p>}
       {scenesOf(ep.shots, series.locations).map((sc) => (
         <section key={sc.scene}>
           <div className="scene-head">

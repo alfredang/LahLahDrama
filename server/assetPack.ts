@@ -1,25 +1,25 @@
 // Download everything: one ZIP in the Downloads folder with the whole series, at whatever stage it is.
 // It holds every picture, clip and voice line, the series files, and one plain-text brief that ChatGPT
-// or Meta Muse can read from top to bottom. The Muse pack (musePack.ts) is the smaller sibling: only
+// or Meta Muse can read from top to bottom. The film pack (filmPack.ts) is the smaller sibling: only
 // what is needed to film the chosen episodes.
 import fs from "node:fs";
 import path from "node:path";
 import { scriptToText } from "../shared/courseCsv";
 import { shapeOf } from "../shared/frame";
-import { chatgptMessage, MIN_CLIP_SEC, videoMessage } from "../shared/prompt";
+import { kindOf, Unit } from "../shared/kinds";
+import { PICTURE_FOLDER, chatgptMessage, filmShots, isPicture, pictureName, promptsText } from "../shared/prompt";
 import { fmtTime } from "../shared/rules";
 import { onScreenText, scenesOf, spokenIn } from "../shared/scenes";
 import type { Episode, Series } from "../shared/types";
 import { epDir } from "../shared/types";
 import { disclosureText } from "./exportPack";
-import { clipName, downloads } from "./musePack";
+import { freeFile, onDisk, pictureSets } from "./filmPack";
 import { type ZipEntry, zip } from "./pack";
 import * as W from "./workspace";
 
 /** The ZIP is built in memory, and its plain format stops at 4 GB. */
 const MAX_BYTES = 2_000_000_000;
 const MEDIA = /\.(png|jpe?g|webp|mp4|mov|webm|wav|mp3|m4a)$/i;
-const isPicture = (f: string) => /\.(png|jpe?g|webp)$/i.test(f);
 const isMock = (tool: string) => /mock/i.test(tool);
 
 /** Working files that mean nothing outside this app, and copies the export step makes of other files. */
@@ -49,24 +49,23 @@ export function assetPack(id: string): { file: string; files: number; bytes: num
   const have = new Set(keep);
 
   const text = (name: string, body: string): ZipEntry => ({ name, data: Buffer.from(body, "utf8") });
+  const sets = pictureSets(series, false);
   const { brief, clips } = briefText(series, eps, have);
   const entries: ZipEntry[] = [
     text("START-HERE.txt", startHere(series, clips)),
     text("BRIEF.md", brief),
     text("AI-DISCLOSURE.txt", eps.filter((e) => e.shots.length).map((e) => disclosureText(series, e.n, [...new Set(e.log.map((r) => r.tool).filter((t) => t && !isMock(t)))])).join("\n\n") || disclosureText(series, 1, [])),
+    ...eps.filter((e) => e.prompts.length).map((e) => text(`prompts-${epDir(e.n)}.txt`, promptsText(series, e, onDisk(id), true))),
+    ...sets.entries,
     ...keep.map((f) => ({ name: f, data: fs.readFileSync(path.join(root, f)) })),
   ];
 
-  const undrawn = [...series.characters.filter((c) => !have.has(c.reference_image)).map((c) => c.name), ...series.locations.filter((l) => !have.has(l.backplate)).map((l) => l.name)].filter(Boolean);
-  if (undrawn.length) notes.push(`No picture yet for ${undrawn.join(", ")}. Draw them under Character Sets first, so faces and places stay the same.`);
+  if (sets.undrawn.length) notes.push(`No picture yet for ${sets.undrawn.join(", ")}. Add one under Character Set or Location Set first, so faces and places stay the same.`);
   const unwritten = eps.filter((e) => !e.prompts.length).map((e) => e.n);
   if (unwritten.length) notes.push(`No prompts yet for episode ${unwritten.join(", ")}.`);
 
   const base = `${id}-everything`;
-  const dir = downloads();
-  fs.mkdirSync(dir, { recursive: true });
-  let file = path.join(dir, `${base}.zip`);
-  for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${base} (${i}).zip`);
+  const file = freeFile(base, "zip");
   const data = zip(entries.map((e) => ({ ...e, name: `${base}/${e.name}` })));
   fs.writeFileSync(file, data);
   if (data.length > 512_000_000) notes.push(`The ZIP is ${Math.round(data.length / 1e6)} MB. ChatGPT takes files up to 512 MB: attach BRIEF.md and the pictures instead.`);
@@ -80,26 +79,28 @@ function briefText(series: Series, eps: Episode[], have: Set<string>): { brief: 
   let clips = 0;
   const out: string[] = [
     `# ${series.title}`,
-    `${series.genre || "Drama"}. ${shape.label}, ${series.format.resolution}. ${eps.length} episodes of about ${series.format.episode_length_sec} seconds.\n${series.fictional_note}`,
-    `**The story in one sentence.** ${series.logline.text}\n\n**Series question.** ${series.series_question}`,
+    `${series.genre || kindOf(series).label}. ${shape.label}, ${series.format.resolution}. ${eps.length} ${kindOf(series).unit}${eps.length === 1 ? "" : "s"} of about ${series.format.episode_length_sec} seconds.\n${series.fictional_note}`,
+    `**The story in one sentence.** ${series.logline.text}${series.series_question ? `\n\n**Series question.** ${series.series_question}` : ""}`,
     `**Style.** ${series.style.look}\n\n**Avoid.** ${series.style.avoid}`,
     "## Characters",
     ...series.characters.map((c) => {
-      const pictures = [c.reference_image, ...(c.reference_set ?? []).map((v) => v.image)].map(pic).filter(Boolean);
+      const sheet = pic(c.reference_image);
+      const pictures = [sheet && `${PICTURE_FOLDER.person}/${pictureName("person", c.id, sheet)}`, ...(c.reference_set ?? []).map((v) => pic(v.image))].filter(Boolean);
       return `### ${c.name} (${c.role})\n- Look: ${c.look}\n- Never changes: ${c.identity.join(", ")}\n- Wants: ${c.want}\n- In the way: ${c.obstacle}\n- Weakness: ${c.flaw}\n- Voice: ${c.voice.direction}\n- Pictures: ${pictures.join(", ") || "none drawn yet"}`;
     }),
     "## Places",
-    ...series.locations.map((l) => `### ${l.name}\n${l.description}\n- Light: ${l.lighting}\n- Picture: ${pic(l.backplate) || "none drawn yet"}`),
+    ...series.locations.map((l) => `### ${l.name}\n${l.description}\n- Light: ${l.lighting}\n- Picture: ${pic(l.backplate) ? `${PICTURE_FOLDER.place}/${pictureName("place", l.id, l.backplate)}` : "none drawn yet"}`),
   ];
   for (const ep of eps) {
     const a = ep.arc;
-    out.push(`## Episode ${ep.n}: ${a?.title ?? ""}`, `- First image: ${a?.hook ?? ""}\n- Surprise: ${a?.turn ?? ""}\n- Ending: ${a?.cliffhanger ?? ""}\n- Question left open: ${a?.open_question ?? ""}`);
+    out.push(`## ${Unit(series)} ${ep.n}: ${a?.title ?? ""}`, `- First image: ${a?.hook ?? ""}\n- Surprise: ${a?.turn ?? ""}\n- Ending: ${a?.cliffhanger ?? ""}\n- Question left open: ${a?.open_question ?? ""}`);
     if (ep.script) out.push(`### Script\n\`\`\`\n${scriptToText(ep.script).trim()}\n\`\`\``);
+    const films = filmShots(series, ep, (rel) => have.has(rel));
     for (const sc of scenesOf(ep.shots, series.locations)) {
       out.push(`### Scene ${sc.scene}: ${sc.location?.name ?? "no place set"}`);
       for (const s of sc.shots) {
         const panel = ep.storyboard.find((p) => p.shot === s.shot);
-        const prompt = s.coverage === "generate" ? ep.prompts.find((p) => p.shot === s.shot) : undefined;
+        const film = films.find((f) => f.shot === s && f.prompt);
         const rows = ep.log.filter((r) => r.shot === String(s.shot) && r.asset && r.accepted.toLowerCase() !== "no");
         const row = rows.find((r) => r.accepted.toLowerCase() === "yes") ?? rows[rows.length - 1];
         const clip = row ? `episodes/${epDir(ep.n)}/${row.asset}` : "";
@@ -114,15 +115,13 @@ function briefText(series: Series, eps: Episode[], have: Set<string>): { brief: 
           words && `- Words on screen, added in the edit: ${words}`,
           clip && have.has(clip) && MEDIA.test(clip) && `- Clip already made: ${clip}`,
         ];
-        if (prompt) {
+        if (film) {
           clips++;
-          const frame = pic(panel?.image);
-          const sheet = pic(series.characters.find((c) => c.id === prompt.character)?.reference_image);
-          const place = pic(series.locations.find((l) => l.id === prompt.location_id)?.backplate);
+          const drawn = film.attach.filter((x) => x.image);
           lines.push(
-            `- Save the clip as: ${clipName(ep.n, s.shot)}.mp4 (${Math.max(MIN_CLIP_SEC, prompt.duration_sec)} seconds, ${shape.id})`,
-            `- Attach: ${[frame, sheet, place].filter(Boolean).join(", ") || "nothing drawn yet"}`,
-            `\nPrompt:\n\`\`\`\n${videoMessage(series, prompt, s, ep.script, { frame: !!frame, sheet: !!sheet, place: !!place })}\n\`\`\``,
+            `- Save the clip as: ${film.file} (${film.seconds} seconds, ${shape.id})`,
+            drawn.length ? `- Attach: ${drawn.map((x) => `${PICTURE_FOLDER[x.kind]}/${x.file}`).join(", ")}` : "- Attach: nothing drawn yet",
+            `\nPrompt:\n\`\`\`\n${film.text}\n\`\`\``,
           );
         } else lines.push(`- No clip needed: ${s.coverage === "editor" ? "built in the edit" : "implied by the shots around it"}`);
         out.push(lines.filter(Boolean).join("\n"));
@@ -132,32 +131,37 @@ function briefText(series: Series, eps: Episode[], have: Set<string>): { brief: 
   return { brief: `${out.join("\n\n")}\n`, clips };
 }
 
-const startHere = (series: Series, clips: number) => `${series.title}: the whole series. ${clips} clips to film.
+const startHere = (series: Series, clips: number) => `${series.title}: the whole project. ${clips} clips to film.
 
 WHAT IS IN HERE
-BRIEF.md      the whole series in one document: characters, places, episodes, scripts, scenes, shots, prompts
-refs/         character sheets, extra views and places
-episodes/     every episode: its CSV files, script, prompts, storyboard pictures, and every clip and voice line made so far
+BRIEF.md          everything in one document: characters, places, scripts, scenes, shots, prompts
+prompts-epNN.txt  the prompts of one episode, one block per shot, in shot order
+character-set/    one picture per person: front, back, face
+location-set/     one picture per place, with nobody in it
+refs/             the same pictures under their working names, and any extra views
+episodes/         every episode: its CSV files, script, storyboard pictures, and every clip and voice line made so far
 series.json, season.json, continuity.json    the same information for a program to read
 AI-DISCLOSURE.txt    read this before you publish
 
 USE IT WITH CHATGPT (GPT-6.3 Astra)
-1. Start a new chat and attach this ZIP. If ChatGPT will not open it, unzip it and attach BRIEF.md and the pictures in refs/.
+1. Start a new chat and attach this ZIP. If ChatGPT will not open it, unzip it and attach BRIEF.md and the
+   pictures in character-set/ and location-set/.
 2. Paste:
 
-${chatgptMessage(1).replace(/^/gm, "   ")}
+${chatgptMessage(1, series).replace(/^/gm, "   ")}
 
    ChatGPT reads and directs well. Whether it can film depends on your plan and the video apps you have
    connected to it.
 
-USE IT WITH META MUSE
-1. Unzip this file. Muse works from pictures and text, so attach those and not the ZIP.
-2. For each shot in BRIEF.md: attach the pictures it names, choose the shape, paste the prompt, make the clip.
-   To save time, use Export > Make the video > Save the Muse ZIP in LahLah Drama: it holds only what an episode needs.
+USE IT WITH META MUSE OR HIGGSFIELD
+1. Unzip this file. They work from pictures and text, so attach those and not the ZIP.
+2. For each shot in the prompts file: attach the pictures it names in that order, choose the shape and length,
+   paste the prompt, make the clip.
+   To save time, use 2 Production > Film the shots in LahLah Drama: that ZIP holds only what an episode needs.
 
 BRING THE CLIPS BACK
-Save each clip under the name in the brief, for example ep01-shot-02.mp4. In LahLah Drama open the shot
-under Prompts and press Add the finished clip, or add many at once with Export > Add the finished clips.
+Save each clip under the name in the brief, for example ep01-shot-02.mp4. In LahLah Drama open
+2 Production > Film the shots and press Choose clips, or add one clip at a time under Prompts.
 
 Try one clip first, before you spend a day's allowance on a whole episode.
 `;

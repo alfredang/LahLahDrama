@@ -1,8 +1,13 @@
 // Five-part video prompts: SHOT TYPE / SUBJECT / ACTION / LIGHTING / STYLE, plus AUDIO and AVOID.
 // The builder is deterministic on purpose: a character's identity words and the reference images
 // are injected by code, never left to a writing model that might reword them.
-import type { Character, Location, PromptParts, Script, Series, Shot, ShotPrompt } from "./types";
+//
+// promptLines() is the one place that writes the text a video tool gets. The card on the Prompts page,
+// Copy prompt, every ZIP, the PDF and the connected paid tools all use it, so they can never differ.
+import type { Character, Episode, Location, PromptParts, Script, Series, Shot, ShotPrompt } from "./types";
+import { clipName } from "./clipName";
 import { shapeOf } from "./frame";
+import { kindOf } from "./kinds";
 import { spokenIn } from "./scenes";
 import { PROMPT_PART_LABELS } from "./types";
 
@@ -13,7 +18,7 @@ const FRAMING: Record<string, string> = {
   ms: "medium shot, static camera",
   ws: "wide shot, static camera",
   ls: "wide shot, static camera",
-  insert: "insert close-up, static camera",
+  insert: "close-up of an object, static camera",
   ots: "over-the-shoulder shot, static camera",
 };
 
@@ -43,82 +48,212 @@ export function resolveLocation(shot: Shot, locations: Location[]): Location | u
   return best ?? locations[0];
 }
 
-/** The SUBJECT line for a bible character. The identity words go in verbatim, every time. */
+const SHEET_WORDS = "in the character sheet"; // promptLines() turns this into "in Image 1"
+/** How the SUBJECT line introduces a bible character. The identity words go in verbatim, every time. */
 export function identityPhrase(c: Character): string {
-  return `the same ${c.noun || "person"} as the reference image: ${c.identity.filter((w) => w.trim()).join(", ")}`;
+  return `${c.name.trim() || "The character"}, the ${c.noun || "person"} ${SHEET_WORDS}: ${c.identity.filter((w) => w.trim()).join(", ")}`;
 }
+const THEIR: Record<string, string> = { woman: "her", girl: "her", lady: "her", man: "his", boy: "his" };
+const their = (c: Character) => THEIR[c.noun.trim().toLowerCase()] ?? "their";
+
+/** "Rachel Seah" is also "Rachel"; longest first, so the whole name goes before a part of it. */
+const nameForms = (c: Character) => {
+  const w = c.name.trim().split(/\s+/).filter(Boolean);
+  return w.map((_, i) => w.slice(0, w.length - i).join(" ")).filter((x) => x.length > 1);
+};
+const SMALL = new Set("a an the of in on at with her his their still and one under to".split(" "));
+const content = (s: string) => s.toLowerCase().replace(/[^a-z0-9 -]/g, " ").split(/\s+/).filter((w) => w && !SMALL.has(w));
+
+/** What the shot row adds to the character: without the name, the look words again, or the framing again. */
+function restOfSubject(subject: string, c: Character): string {
+  const known = new Set(content(`${c.look} ${c.identity.join(" ")} ${c.name}`));
+  return subject
+    .split(",")
+    .map((clause, i) => {
+      const t = clause.trim();
+      const name = i === 0 ? nameForms(c).find((n) => new RegExp(`^${n.replace(/[^\w ]/g, ".")}(?!['’\\w])`, "i").test(t)) : undefined;
+      return name ? t.slice(name.length).trim() : t;
+    })
+    .filter((t) => t && !/^face in the upper third$/i.test(t) && content(t).some((w) => !known.has(w)))
+    .join(", ");
+}
+
+const FACE_RE = /\b(face|eyes?|mouth|lips?|tears?|cheeks?|smiles?|head|looks?|stares?|blinks?|reaction|expression|gaze|frowns?|cries)\b/i;
+/** A very close shot of a hand, a sleeve or an object: the person is there, the face is not. */
+function faceless(shot: Shot, c: Character): boolean {
+  const parts = /^(an? |the |two |her |his )?([a-z']+ )?(hands?|fingers?|sleeves?|wrists?|feet|shoes?)\b/i.test(shot.subject.trim());
+  if (!(/^(ecu|insert)$/i.test(shot.framing.trim()) || (parts && /^cu$/i.test(shot.framing.trim()))) || FACE_RE.test(`${shot.subject} ${shot.action}`)) return false;
+  return !nameForms(c).some((n) => new RegExp(`^${n.replace(/[^\w ]/g, ".")}(,|$)`, "i").test(shot.subject.trim()));
+}
+
+/** The sounds in a shot row. Who speaks is left out: the script's own words say that. */
+function soundsOnly(sound: string, characters: Character[]): string {
+  const names = new Set(characters.flatMap(nameForms).map((n) => n.toLowerCase()));
+  return sound
+    .split(",")
+    .map((t) => t.trim().replace(/^then\s+/i, ""))
+    .filter((t) => t && !/^(DIALOGUE|VO)\b/.test(t) && !/off[ -]screen|^end card$/i.test(t) && !names.has(t.toLowerCase()))
+    .map((t) => t.replace(/^SFX\s*/, "").replace(/^room tone$/i, "quiet room tone"))
+    .filter(Boolean)
+    .join(", ");
+}
+
+function avoidList(style: string, c: Character | undefined, others: boolean): string {
+  const out: string[] = [];
+  for (const t of [...style.split(","), "captions", ...(c ? ["a second person in the picture", "a change of outfit"] : others ? ["people in the picture"] : [])]) {
+    const x = t.trim().replace(/[.;\s]+$/, "");
+    const again = out.some((o) => o.toLowerCase() === x.toLowerCase()) || (/^text on screen$/i.test(x) && out.some((o) => /readable text/i.test(o))) || (x === "captions" && out.some((o) => /caption|subtitle/i.test(o)));
+    if (x && !again) out.push(x);
+  }
+  return out.join(", ");
+}
+
+/** "she counts the cards" -> "She counts the cards". */
+const upper = (s: string) => s.trim().replace(/^[a-z]/, (x) => x.toUpperCase());
+const stop = (s: string) => (/[.?!]["”]?$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
 
 export function buildPrompt(series: Series, shot: Shot): ShotPrompt {
   const c = resolveCharacter(shot, series.characters);
   const loc = resolveLocation(shot, series.locations);
   const framing = FRAMING[shot.framing.trim().toLowerCase()] ?? `${shot.framing.trim() || "medium shot"}, static camera`;
-  const others = series.characters.filter((x) => x.id !== c?.id).length > 0;
-  const avoid = [series.style.avoid.trim().replace(/[.,;\s]+$/, ""), c ? "a second person, a change of outfit" : others ? "people in frame" : ""].filter(Boolean).join(", ");
+  const rest = c ? restOfSubject(shot.subject, c) : "";
+  const noFace = !!c && faceless(shot, c);
   const parts: PromptParts = {
-    shot_type: `${framing}, ${shapeOf(series.format.aspect_ratio).words}`,
-    subject: c ? `${identityPhrase(c)}. In this shot: ${shot.subject.trim()}` : shot.subject.trim(),
-    action: shot.action.trim(),
-    lighting: loc?.lighting || "one warm key light, soft shadows",
-    style: series.style.look,
-    audio: shot.sound.trim(),
-    avoid,
+    shot_type: upper(`${noFace ? framing.replace(/, face in the upper third/, "") : framing}, ${shapeOf(series.format.aspect_ratio).words}`),
+    subject: !c
+      ? upper(shot.subject)
+      : noFace
+        ? `Only this is in the picture: ${shot.subject.trim()}. The person is ${identityPhrase(c)}. ${upper(their(c))} face is out of the picture`
+        : `${identityPhrase(c)}${rest ? `. In this shot: ${rest}` : ""}`,
+    action: upper(shot.action),
+    lighting: upper(loc?.lighting || "one warm key light, soft shadows"),
+    style: upper(series.style.look),
+    audio: upper(soundsOnly(shot.sound, series.characters)),
+    avoid: upper(avoidList(series.style.avoid, c, series.characters.length > 0)),
   };
   const references = [c?.reference_image, loc?.backplate].filter((r): r is string => !!r);
   return { shot: shot.shot, duration_sec: Math.max(1, Math.round(shot.end_sec - shot.start_sec)), parts, references, character: c?.id ?? "", location_id: loc?.id ?? "" };
 }
 
-export function renderPrompt(parts: PromptParts): string {
-  return PROMPT_PART_LABELS.filter(([k]) => parts[k]?.trim())
-    .map(([k, label]) => `${label}: ${parts[k].trim().replace(/\.$/, "")}.`)
-    .join(" ");
+// ------------------------------------------------------------------ the pictures that go with a prompt
+/** A drawing or photo a video tool can use. The practice placeholders are SVG and do not count. */
+export const isPicture = (rel: string | undefined): rel is string => !!rel && /\.(png|jpe?g|webp)$/i.test(rel);
+const extOf = (rel: string) => /\.[a-z]+$/i.exec(rel)?.[0].toLowerCase() ?? "";
+/** The name a picture has outside the app: char-rachel.png, loc-lobby.jpg. */
+export const pictureName = (kind: "person" | "place", id: string, rel = "") => `${kind === "person" ? "char" : "loc"}-${id.replace(/[^\w-]+/g, "-")}${extOf(rel)}`;
+/** The folder it sits in, inside every ZIP. */
+export const PICTURE_FOLDER = { person: "character-set", place: "location-set" } as const;
+
+export interface Attachment {
+  kind: "person" | "place";
+  id: string;
+  name: string;
+  path: string; // inside the series folder; "" while there is no picture
+  file: string; // char-rachel.png
+  image: number; // the 1 in "Image 1"; 0 while there is no picture
 }
+/** What this shot needs, in the order the prompt counts them. A missing picture is listed, never left out. */
+export function attachmentsFor(series: Series, p: ShotPrompt, has: (rel: string) => boolean = () => true): Attachment[] {
+  const c = series.characters.find((x) => x.id === p.character);
+  const l = series.locations.find((x) => x.id === p.location_id);
+  let image = 0;
+  const one = (kind: Attachment["kind"], id: string, name: string, rel: string): Attachment => {
+    const ok = isPicture(rel) && has(rel);
+    return { kind, id, name: name || (kind === "person" ? "this character" : "this place"), path: ok ? rel : "", file: pictureName(kind, id, ok ? rel : ""), image: ok ? ++image : 0 };
+  };
+  return [...(c ? [one("person", c.id, c.name, c.reference_image)] : []), ...(l ? [one("place", l.id, l.name, l.backplate)] : [])];
+}
+
+/** Video tools make clips of 4 seconds or more, so a 3-second hook is made longer and trimmed in the edit. */
+export const MIN_CLIP_SEC = 4;
+export const clipSeconds = (p: ShotPrompt) => Math.max(MIN_CLIP_SEC, p.duration_sec);
 
 /** Who says what in this shot, in the words of the script, and whether we see them say it. */
 function spokenDirections(series: Series, p: ShotPrompt, shot: Shot | undefined, script: Script | null): string[] {
-  return (shot ? spokenIn(script, shot) : []).map((l) => {
-    const name = l.speaker.split(",")[0].trim();
-    const voice = series.characters.find((c) => c.name.toLowerCase().includes(name.toLowerCase()));
-    const how = voice?.voice.direction ? ` (${voice.voice.direction})` : "";
-    if (l.kind === "VO") return `VOICE-OVER, nobody's lips move, ${name}${how}: "${l.text}"`;
-    return voice && voice.id === p.character ? `ON CAMERA, ${name}${how} says: "${l.text}"` : `HEARD FROM OFF SCREEN, ${name}${how}: "${l.text}"`;
-  });
+  const groups: { who: string; how: string; voice: string; said: string[] }[] = [];
+  for (const l of shot ? spokenIn(script, shot) : []) {
+    const [first, ...rest] = l.speaker.split(",").map((x) => x.trim());
+    const c = series.characters.find((x) => first && x.name.toLowerCase().includes(first.toLowerCase()));
+    const who = [c?.name ?? (first || "Someone"), ...rest.filter((x) => !/^off[ -]screen$/i.test(x))].join(", ");
+    const how = l.kind === "VO" ? "voice-over, nobody's lips move" : c && c.id === p.character ? "on camera, lips in sync" : "heard, not seen";
+    const last = groups[groups.length - 1];
+    if (last?.who === who && last.how === how) last.said.push(l.text);
+    else groups.push({ who, how, voice: c?.voice.direction ?? "", said: [l.text] });
+  }
+  return groups.map((g) => `${g.who} (${g.how}): ${g.said.map((t) => `"${t}"`).join(" Then: ")}${g.voice ? ` Voice: ${stop(g.voice[0].toLowerCase() + g.voice.slice(1))}` : ""}`);
 }
 
-/** The prompt a connected video tool gets: the five parts, with the shot's script lines inside AUDIO. */
-/** What to paste into ChatGPT with the "everything" ZIP attached. */
-export const chatgptMessage = (n: number) => `Read BRIEF.md first, then look at the pictures it names. You are the director and editor of this
-micro drama. Work on episode ${n} only. Keep every face, hairstyle, outfit and place exactly as in the
+/** The whole prompt, one labelled line per part. The first line has no label. */
+export function promptLines(series: Series, p: ShotPrompt, shot: Shot | undefined, script: Script | null, has?: (rel: string) => boolean): [label: string, text: string][] {
+  const c = series.characters.find((x) => x.id === p.character);
+  const l = series.locations.find((x) => x.id === p.location_id);
+  const pics = attachmentsFor(series, p, has);
+  const person = pics.find((x) => x.kind === "person");
+  const place = pics.find((x) => x.kind === "place");
+  const noFace = p.parts.subject.includes("face is out of the picture");
+  const references = [
+    c && person?.image && `Image ${person.image} shows ${person.name}. ${noFace ? `Match ${their(c)} clothes and skin exactly.` : `Keep ${their(c)} face, hair and clothes exactly the same.`} Do not copy the layout or the plain background of Image ${person.image}.`,
+    c && !person?.image && c.look.trim() && `${person!.name} is ${stop(c.look)}`,
+    l && place?.image && `Image ${place.image} is the place: ${place.name}. Film in this place.`,
+    l && !place?.image && `The place is ${stop([l.name, l.description].filter((x) => x.trim()).join(": "))}`,
+  ].filter(Boolean).join(" ");
+  // Prompts saved by version 0.1 say "the same woman as the reference image".
+  const subject = p.parts.subject
+    .replace(/^the same (\S+) as the reference image/, (_, noun: string) => `${c?.name || "The character"}, the ${noun} ${SHEET_WORDS}`)
+    .replace(new RegExp(`the (\\S+) ${SHEET_WORDS}`), (_, noun: string) => (person?.image ? `the ${noun} in Image ${person.image}` : `a ${noun}`));
+  const spoken = spokenDirections(series, p, shot, script);
+  const sounds = soundsOnly(p.parts.audio, series.characters).split(", ").filter((x) => !(spoken.length && /\bvoice\b/i.test(x))).join(", ");
+  const audio = [sounds && `Sound: ${stop(sounds[0].toLowerCase() + sounds.slice(1))}`, ...(spoken.length ? spoken : ["Nobody speaks."]), "No background music."].filter(Boolean).join(" ");
+  const text: Record<keyof PromptParts, string> = { ...p.parts, subject, audio };
+  const rows: [string, string][] = [
+    ["", `Create one ${shapeOf(series.format.aspect_ratio).words} video, ${clipSeconds(p)} seconds long, with sound. One continuous shot, no cuts.`],
+    ["REFERENCES", references],
+    ...PROMPT_PART_LABELS.map(([k, label]): [string, string] => [label, text[k]]),
+  ];
+  return rows.filter(([, t]) => t.trim()).map(([label, t]) => [label, stop(upper(t))]);
+}
+export const promptText = (...a: Parameters<typeof promptLines>) => promptLines(...a).map(([label, t]) => (label ? `${label}: ${t}` : t)).join("\n");
+
+// ------------------------------------------------------------------ one filmed shot, ready to hand to a video tool
+export interface FilmShot {
+  shot: Shot;
+  prompt: ShotPrompt | null; // null while the prompt is not written
+  file: string; // ep01-shot-02.mp4
+  seconds: number; // the length to ask for
+  attach: Attachment[];
+  text: string; // exactly what Copy prompt copies
+}
+/** Every shot to film with AI, in shot order. */
+export const filmShots = (series: Series, ep: Pick<Episode, "n" | "shots" | "prompts" | "script">, has?: (rel: string) => boolean): FilmShot[] =>
+  ep.shots.filter((s) => s.coverage === "generate").map((shot) => {
+    const p = ep.prompts.find((x) => x.shot === shot.shot) ?? null;
+    return { shot, prompt: p, file: `${clipName(ep.n, shot.shot)}.mp4`, seconds: p ? clipSeconds(p) : MIN_CLIP_SEC, attach: p ? attachmentsFor(series, p, has) : [], text: p ? promptText(series, p, shot, ep.script, has) : "" };
+  });
+
+const attachLines = (f: FilmShot, folders: boolean) => {
+  const have = f.attach.filter((x) => x.image).map((x) => `Image ${x.image} = ${folders ? `${PICTURE_FOLDER[x.kind]}/` : ""}${x.file} (${x.name})`);
+  const none = f.attach.filter((x) => !x.image).map((x) => x.name);
+  return [`ATTACH: ${have.join(", ") || "nothing"}`, ...(none.length ? [`NO PICTURE YET: ${none.join(", ")}. The prompt describes ${none.length > 1 ? "them" : "it"} in words, so it may change from clip to clip.`] : [])];
+};
+/** The prompts of one episode as one document: Copy all prompts, and prompts-ep01.txt in every ZIP. */
+export function promptsText(series: Series, ep: Pick<Episode, "n" | "shots" | "prompts" | "script" | "arc">, has?: (rel: string) => boolean, folders = false): string {
+  const shape = shapeOf(series.format.aspect_ratio);
+  const blocks = filmShots(series, ep, has).filter((f) => f.prompt).map((f) => {
+    const used = f.shot.end_sec - f.shot.start_sec;
+    return [`SHOT ${f.shot.shot}`, `SAVE AS: ${f.file}`, `LENGTH: ${f.seconds} seconds${used < f.seconds ? ` (the edit uses ${used})` : ""}   SHAPE: ${shape.id}`, ...attachLines(f, folders), "", "PROMPT", f.text].join("\n");
+  });
+  const rule = `\n\n${"-".repeat(72)}\n\n`;
+  return `${series.title}, ${kindOf(series).unit} ${ep.n}${ep.arc?.title ? `: ${ep.arc.title}` : ""}\n${blocks.length} clips, in shot order. For each one: attach the pictures in the order given, paste the prompt, save the clip under its name.${rule}${blocks.join(rule)}\n`;
+}
+
+/** What to paste into ChatGPT with its ZIP attached. */
+export const chatgptMessage = (n: number, series: Series) => `Read BRIEF.md first, then look at the pictures it names. You are the director and editor of this
+${kindOf(series).noun}. Work on ${kindOf(series).unit} ${n} only. Keep every face, hairstyle, outfit and place exactly as in the
 pictures, and use the script word for word.
 If you can make video clips here, make the shots that have a prompt, one at a time, and give each file
 the name in the brief. If you cannot, say so. Then check the shots and prompts for things that do not
 match from shot to shot, and give me the corrected prompts, one block per shot, ready to paste into a
 video tool.`;
-
-export function videoPrompt(series: Series, p: ShotPrompt, shot: Shot | undefined, script: Script | null): string {
-  const spoken = spokenDirections(series, p, shot, script);
-  return renderPrompt(spoken.length ? { ...p.parts, audio: [p.parts.audio, ...spoken].filter(Boolean).join(". ") } : p.parts);
-}
-
-/** Video tools make clips of 4 seconds or more, so a 3-second hook is made longer and trimmed in the edit. */
-export const MIN_CLIP_SEC = 4;
-/**
- * The whole message for a video tool you type into (Meta Muse, Gemini): shape, length, which attached
- * picture is which, the five-part prompt, and the words spoken in this shot.
- */
-export function videoMessage(series: Series, p: ShotPrompt, shot: Shot | undefined, script: Script | null, attached: { frame?: boolean; sheet?: boolean; place?: boolean }): string {
-  const who = series.characters.find((c) => c.id === p.character);
-  const pictures = [attached.frame && "the storyboard frame for the composition", attached.sheet && `the character sheet for the ${who?.noun || "person"}`, attached.place && "the location picture for the place"].filter(Boolean);
-  const spoken = spokenDirections(series, p, shot, script);
-  return [
-    `Create one ${shapeOf(series.format.aspect_ratio).words} video, ${Math.max(MIN_CLIP_SEC, p.duration_sec)} seconds, with sound.`,
-    pictures.length ? `Use the attached pictures: ${pictures.join(", ")}. Keep the face, hair and clothes exactly the same.` : "",
-    renderPrompt(p.parts),
-    ...spoken,
-    "One continuous shot. No background music, no captions, no readable text.",
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
 
 /** Parse "SHOT TYPE: ... SUBJECT: ..." back into parts (for imported prompt logs). */
 export function parsePrompt(text: string): PromptParts {
@@ -159,8 +294,13 @@ export function characterSheetPrompt(_series: Series, c: Character): string {
   ].join(" ");
 }
 export function backplatePrompt(series: Series, l: Location): string {
-  return `${l.description.trim().replace(/\.$/, "")}, ${shapeOf(series.format.aspect_ratio).words}; ${l.lighting.trim()}; no people; no readable signs; static camera height.`;
+  return [
+    `One photograph of an empty place, ${shapeOf(series.format.aspect_ratio).words}: ${stop(l.description)}`,
+    l.lighting.trim() && `Light: ${stop(l.lighting)}`,
+    `Style: ${stop(series.style.look)}`,
+    "Eye-level camera. No people. No readable signs, text or logos.",
+  ].filter(Boolean).join(" ");
 }
 
-export const DISCLOSURE_ROW = (episode: number, platforms: string) =>
-  `All video, images and voices in Episode ${episode} are AI-generated. AI label ON for ${platforms || "every platform"}; caption states 'AI-generated fiction'. No real person, brand or cloned voice.`;
+export const DISCLOSURE_ROW = (episode: number, platforms: string, fiction = true) =>
+  `All video, images and voices in ${fiction ? "Episode" : "Video"} ${episode} are AI-generated. AI label ON for ${platforms || "every platform"}; caption states '${fiction ? "AI-generated fiction" : "Made with AI"}'. No real person, brand or cloned voice.`;

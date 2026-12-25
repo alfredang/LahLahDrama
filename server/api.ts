@@ -7,11 +7,16 @@ import * as C from "../shared/courseCsv";
 import * as R from "../shared/rules";
 import { isCard } from "../shared/scenes";
 import type { ArcEpisode, Continuity, EdlRow, PromptLogRow, PromptParts, Script, Series, Shot } from "../shared/types";
+import { KINDS, findKind } from "../shared/kinds";
+import { filmShots, promptsText } from "../shared/prompt";
+import { preProduction } from "../shared/readiness";
+import { madeWith, toolInfo } from "../shared/tools";
 import { findShape, resolutionOf, shapeOf } from "../shared/frame";
 import { redact } from "./env";
 import { editTitle, exportPack, joinPacks } from "./exportPack";
 import { openInVideo } from "./lahlahVideo";
-import { missingFor, musePack } from "./musePack";
+import { filmPack, missingFor, onDisk } from "./filmPack";
+import { prePack } from "./prePack";
 import { assetPack } from "./assetPack";
 import * as P from "./pipeline";
 import * as Auto from "./autopilot";
@@ -61,8 +66,25 @@ async function clipBody(req: IncomingMessage): Promise<{ ext: string; data: Buff
   if (data.subarray(0, 4).toString("hex") === "1a45dfa3") return { ext: "webm", data };
   throw new HttpError(400, "That file is not an MP4, MOV or WebM video.");
 }
+/** The raw bytes of an added picture. The file's own first bytes say what it is, never its name. */
+const MAX_PICTURE = 25_000_000;
+async function pictureBody(req: IncomingMessage): Promise<{ ext: string; data: Buffer }> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > MAX_PICTURE) throw new HttpError(413, "That picture is larger than 25 MB.");
+    chunks.push(c as Buffer);
+  }
+  const data = Buffer.concat(chunks);
+  if (data.subarray(0, 8).toString("hex") === "89504e470d0a1a0a") return { ext: "png", data };
+  if (data.subarray(0, 3).toString("hex") === "ffd8ff") return { ext: "jpg", data };
+  if (data.subarray(0, 4).toString("latin1") === "RIFF" && data.subarray(8, 12).toString("latin1") === "WEBP") return { ext: "webp", data };
+  throw new HttpError(400, "That file is not a PNG, JPEG or WebP picture.");
+}
 /** Pages the app may open in the browser. A fixed list, so a request can never open anything else. */
-const SITES: Record<string, string> = { gemini: "https://gemini.google.com/app", meta: "https://www.meta.ai/", chatgpt: "https://chatgpt.com/" };
+const SITES: Record<string, string> = { gemini: "https://gemini.google.com/app", meta: "https://www.meta.ai/", chatgpt: "https://chatgpt.com/", higgsfield: "https://higgsfield.ai/" };
+const showInFinder = async (file: string) => void (process.platform === "darwin" && !process.env.LAHLAH_DOWNLOADS && (await run("open", ["-R", file], { timeoutMs: 10_000 })));
 const openOutside = (target: string) => run(process.platform === "win32" ? "explorer" : process.platform === "darwin" ? "open" : "xdg-open", [target], { timeoutMs: 10_000 });
 
 function seriesView(id: string) {
@@ -74,19 +96,22 @@ function seriesView(id: string) {
 function episodeView(id: string, n: number) {
   const series = W.loadSeries(id);
   const season = W.loadSeason(id);
-  return { episode: W.loadEpisode(id, n), checks: P.episodeChecks(id, n), story_so_far: storySoFar(series, season.episodes, W.loadContinuity(id), n) };
+  const episode = W.loadEpisode(id, n);
+  const has = onDisk(id);
+  return { episode, checks: P.episodeChecks(id, n), ready: preProduction(series, episode, has), films: filmShots(series, episode, has), prompts_text: promptsText(series, episode, has), story_so_far: storySoFar(series, season.episodes, W.loadContinuity(id), n) };
 }
 
 const TYPES: Record<string, string> = { ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".csv": "text/csv; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".json": "application/json; charset=utf-8", ".srt": "text/plain; charset=utf-8" };
 
 /** Serve a file from inside a series folder, with range support so clips can be scrubbed. */
-function sendFile(req: IncomingMessage, res: ServerResponse, id: string, rel: string) {
+function sendFile(req: IncomingMessage, res: ServerResponse, id: string, rel: string, saveAs = "") {
   const file = W.inside(id, rel);
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw new HttpError(404, "That file is not there.");
   const size = fs.statSync(file).size;
   const type = TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream";
   // SVG placeholders are shown in <img>, where scripts never run; the CSP covers a direct visit too.
   const head: Record<string, string | number> = { "content-type": type, "cache-control": "no-store", "accept-ranges": "bytes", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'", "x-content-type-options": "nosniff" };
+  if (/^[\w-]+(\.\w+)?$/.test(saveAs)) head["content-disposition"] = `attachment; filename="${saveAs}"`;
   const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ""));
   if (m && size > 0) {
     const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
@@ -154,7 +179,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
   };
   try {
     if (parts[0] === "files" && parts[1] && method === "GET") {
-      sendFile(req, res, parts[1], parts.slice(2).join("/"));
+      sendFile(req, res, parts[1], parts.slice(2).join("/"), url.searchParams.get("download") ?? "");
       return true;
     }
     if (parts[0] !== "api") return false;
@@ -186,7 +211,8 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
       const q = await body(req);
       const title = String(q.title ?? "").trim();
       if (!title) throw new HttpError(400, "Give the series a title.");
-      const s = newSeries(title, clamp(q.episodes, 1, 100, 6), clamp(q.length, 45, 180, 60), String(q.aspect ?? ""));
+      const kind = findKind(q.kind);
+      const s = newSeries(title, clamp(q.episodes, 1, 100, kind === KINDS[0] ? 6 : kind.count), clamp(q.length, ...kind.range, kind.length), String(q.aspect ?? "") || kind.aspect, kind.id);
       return json({ id: s.id }), true;
     }
     if (a !== "series" || !id) throw new HttpError(404, "Not found.");
@@ -224,13 +250,14 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
       return json({ run: Auto.autopilotStatus(id) }), true;
     }
     if (b === "muse" && !c && method === "POST") {
-      const r = musePack(id, chosen((await body(req)).episodes, id));
-      if (process.platform === "darwin" && !process.env.LAHLAH_DOWNLOADS) await run("open", ["-R", r.file], { timeoutMs: 10_000 }); // show it in Finder
+      const q = await body(req);
+      const r = filmPack(id, chosen(q.episodes, id), toolInfo(q.tool).id);
+      await showInFinder(r.file);
       return json(r), true;
     }
     if (b === "assets" && !c && method === "POST") {
       const r = assetPack(id);
-      if (process.platform === "darwin" && !process.env.LAHLAH_DOWNLOADS) await run("open", ["-R", r.file], { timeoutMs: 10_000 }); // show it in Finder
+      await showInFinder(r.file);
       return json(r), true;
     }
     if (b === "video" && !c && method === "POST") {
@@ -261,9 +288,10 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
         }),
       }), true;
     }
-    if (b === "refs" && c === "open" && method === "POST") {
-      await openOutside(W.inside(id, "refs"));
-      return json({ ok: true }), true;
+    if (b === "refs" && (c === "char" || c === "place") && d && e === "picture" && method === "POST") {
+      const { ext, data } = await pictureBody(req);
+      P.addPicture(id, c, d, ext, data);
+      return json(seriesView(id)), true;
     }
     if (b === "bible" && c === "generate" && method === "POST") {
       const r = await S.generateBible(id, String((await body(req)).premise ?? ""));
@@ -305,7 +333,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
       W.episodeDir(id, n); // validates the number
       if (d === "clip" && e && method === "POST") {
         const { ext, data } = await clipBody(req);
-        P.addClip(id, n, Number(e), { gemini: "Gemini", meta: "Meta AI", chatgpt: "ChatGPT" }[url.searchParams.get("tool") ?? ""] ?? "Imported", ext, data);
+        P.addClip(id, n, Number(e), madeWith(url.searchParams.get("tool")), ext, data);
         return json(episodeView(id, n)), true;
       }
       const q = method === "GET" ? {} : await body(req);
@@ -333,7 +361,11 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
           return json(est), true;
         } else if (d === "generate") extra = await P.generate(id, n, scope(q.scope), String(q.token ?? ""), only(q.only));
         else if (d === "judge") P.judge(id, n, String(q.shot), String(q.version), String(q.result ?? ""), q.accepted === true);
-        else if (d === "edl" && e === "build") P.buildEdl(id, n);
+        else if (d === "pack") {
+          const r = await prePack(id, n);
+          await showInFinder(r.file);
+          return json(r), true;
+        } else if (d === "edl" && e === "build") P.buildEdl(id, n);
         else if (d === "export") {
           const r = await exportPack(id, n);
           extra = { files: r.files, notes: r.notes, dir: r.dir };

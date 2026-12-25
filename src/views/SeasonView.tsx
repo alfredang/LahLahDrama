@@ -1,6 +1,7 @@
 // The season planner: one row per episode, the course's arc rules, and the continuity ledger
 // that keeps a long series from contradicting itself.
 import { useEffect, useState } from "react";
+import { Unit, isDrama } from "../../shared/kinds";
 import type { ArcEpisode, CharacterState, Continuity, Fact } from "../../shared/types";
 import { api, type SeriesView } from "../api";
 import { editing } from "../clipboard";
@@ -16,6 +17,7 @@ const ARC_COLS: Col<ArcEpisode>[] = [
   { key: "payoff", label: "Answer (last episode)", width: "12%" },
   { key: "status", label: "Status", width: "5.5rem", readOnly: true },
 ];
+const OTHER: Record<string, string> = { hook: "First image", turn: "Main idea", cliffhanger: "Closing message" };
 type StateRow = CharacterState & { character: string };
 
 export function SeasonView({ view, onSaved, onOpen }: { view: SeriesView; onSaved: (v: SeriesView) => void; onOpen: (n: number) => void }) {
@@ -54,18 +56,18 @@ export function SeasonView({ view, onSaved, onOpen }: { view: SeriesView; onSave
     <div className="view">
       <header className="view-head">
         <div>
-          <h2>Episode plan</h2>
+          <h2>{Unit(view.series)} plan</h2>
           <p className="muted">
-            {rows.length} of {view.series.format.episode_count} episodes planned. Tension never drops. Every episode ends on a question. The last one answers “{view.series.series_question || "your series question"}”.
+            {rows.length} of {view.series.format.episode_count} {Unit(view.series).toLowerCase()}s planned.{isDrama(view.series) && <> Tension never drops. Every episode ends on a question. The last one answers “{view.series.series_question || "your series question"}”.</>}
           </p>
         </div>
         <div className="actions">
           <label className="inline">
-            Episodes
-            <input type="number" min={5} max={100} value={count} onChange={(e) => setCount(Number(e.target.value))} style={{ width: "4.5rem" }} />
+            {Unit(view.series)}s
+            <input type="number" min={isDrama(view.series) ? 5 : 1} max={100} value={count} onChange={(e) => setCount(Number(e.target.value))} style={{ width: "4.5rem" }} />
           </label>
           <button className="ghost" disabled={!!a.busy} onClick={() => a.run("Planning the episodes", async () => { if (dirty) await api.saveSeason(id, { episodes: rows }); const v = await api.generateArc(id, count, true); setDirty(false); onSaved(v); return `${count} episodes planned by ${v.by}. Rows you already wrote were kept.`; })}>
-            {rows.some((r) => r.hook) ? "Plan the remaining episodes" : "Plan the episodes"}
+            {rows.some((r) => r.hook) ? `Plan the remaining ${Unit(view.series).toLowerCase()}s` : `Plan the ${Unit(view.series).toLowerCase()}s`}
           </button>
           <a className="ghost small button" href={api.csvUrl(id, "bible")}>Export CSV</a>
           <button className="primary" disabled={!dirty || !!a.busy} onClick={() => a.run("Saving", async () => { const v = await api.saveSeason(id, { episodes: rows }); setDirty(false); onSaved(v); return "Episode plan saved."; })}>
@@ -76,7 +78,7 @@ export function SeasonView({ view, onSaved, onOpen }: { view: SeriesView; onSave
       <Status a={a} />
       <Checks results={view.checks.filter((c) => c.name === "Season arc")} />
 
-      {stakes.length > 0 && (
+      {isDrama(view.series) && stakes.length > 0 && (
         <div className="stakes" role="img" aria-label={`Tension by episode: ${stakes.join(", ")}`}>
           {rows.map((r, i) => (
             <button key={i} className={`bar${i > 0 && r.stakes < rows[i - 1].stakes ? " fall" : ""}`} style={{ height: `${Math.max(1, Math.min(5, r.stakes)) * 18}%` }} title={`Episode ${r.n}: tension ${r.stakes}. Open it.`} onClick={() => onOpen(r.n)}>
@@ -87,7 +89,7 @@ export function SeasonView({ view, onSaved, onOpen }: { view: SeriesView; onSave
       )}
 
       <section className="card flush">
-        <Grid cols={ARC_COLS} rows={rows} numbered blank={blank} onChange={(r) => (setRows(r.map((x, i) => ({ ...x, n: i + 1 }))), setDirty(true))} />
+        <Grid cols={isDrama(view.series) ? ARC_COLS : ARC_COLS.filter((c) => !["stakes", "open_question", "payoff"].includes(c.key)).map((c) => ({ ...c, width: undefined, label: OTHER[c.key] ?? c.label }))} rows={rows} numbered blank={blank} onChange={(r) => (setRows(r.map((x, i) => ({ ...x, n: i + 1 }))), setDirty(true))} />
       </section>
       <div className="open-row">
         {rows.map((r) => (
@@ -97,7 +99,7 @@ export function SeasonView({ view, onSaved, onOpen }: { view: SeriesView; onSave
         ))}
       </div>
 
-      <section className="card">
+      {isDrama(view.series) && <section className="card">
         <div className="card-head">
           <div>
             <h3>The story so far</h3>
@@ -156,7 +158,7 @@ export function SeasonView({ view, onSaved, onOpen }: { view: SeriesView; onSave
           blank={() => ({ character: ids[0] ?? "", episode: 1, knows: "", has: "", stance: "", look_change: "" })}
           onChange={setStates}
         />
-      </section>
+      </section>}
     </div>
   );
 }

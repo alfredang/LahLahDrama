@@ -8,8 +8,10 @@ import * as D from "../shared/draft";
 import { resolutionOf, shapeOf } from "../shared/frame";
 import { isCard } from "../shared/scenes";
 import { panelImagePrompt } from "../shared/studio";
-import { DISCLOSURE_ROW, SHEET_ASPECT, backplatePrompt, buildPrompt, changedParts, characterSheetPrompt, missingIdentity, renderPrompt, resolveCharacter, resolveLocation, videoPrompt } from "../shared/prompt";
+import { scriptTitle } from "../shared/kinds";
+import { DISCLOSURE_ROW, SHEET_ASPECT, backplatePrompt, buildPrompt, changedParts, characterSheetPrompt, missingIdentity, resolveCharacter, resolveLocation, promptText, attachmentsFor } from "../shared/prompt";
 import * as R from "../shared/rules";
+import { forKind, kindOf, isDrama } from "../shared/kinds";
 import type { ArcEpisode, BatchEstimate, Beat, CheckResult, EdlRow, JobPlan, PromptLogRow, PromptParts, Script, Series, Shot, ShotPrompt } from "../shared/types";
 import { PROMPT_PART_LABELS, pad2 } from "../shared/types";
 import { log, redact } from "./env";
@@ -29,14 +31,14 @@ export async function ask<T>(series: Series, brief: string, read: (json: unknown
   const w = writer(series.providers.writing);
   if (!(await w.available())) throw new Error(`${w.label} is not available on this machine. Pick another writer in Settings.`);
   log(`[write] ${w.id}: ${brief.split("TASK:")[1]?.split("\n")[0]?.trim() ?? "step"}`);
-  const text = await w.write({ system: D.WRITER_SYSTEM, prompt: brief });
+  const text = await w.write({ system: D.writerSystem(series), prompt: brief });
   if (text === MOCK_WRITER_REPLY) return { value: draft(), by: w.label };
   const value = read(D.extractJson(text));
   const broken = check?.(value).checks.filter((c) => !c.ok && c.level !== "advice") ?? [];
   if (!broken.length) return { value, by: w.label };
   // The writer broke a course rule: show it which one, once. Keep the first answer if the second is no better.
   try {
-    const again = await w.write({ system: D.WRITER_SYSTEM, prompt: `${brief}\n\nYOUR LAST ANSWER: ${text}\n\nIT BREAKS THESE RULES: ${broken.map((c) => c.rule + (c.detail ? ` (${c.detail})` : "")).join("; ")}. Correct only what is needed and send the whole JSON again.` });
+    const again = await w.write({ system: D.writerSystem(series), prompt: `${brief}\n\nYOUR LAST ANSWER: ${text}\n\nIT BREAKS THESE RULES: ${broken.map((c) => c.rule + (c.detail ? ` (${c.detail})` : "")).join("; ")}. Correct only what is needed and send the whole JSON again.` });
     const fixed = read(D.extractJson(again));
     if (check!(fixed).checks.filter((c) => !c.ok && c.level !== "advice").length < broken.length) return { value: fixed, by: w.label };
   } catch (e) {
@@ -55,7 +57,7 @@ export async function generateArc(id: string, count: number, keepExisting: boole
   const merged = Array.from({ length: count }, (_, i) => keep.find((e) => e.n === i + 1) ?? { ...(value.find((e) => e.n === i + 1) ?? D.draftArc(series, count, keep)[i]), n: i + 1 });
   W.saveSeason(id, { episodes: merged });
   if (series.format.episode_count !== count) W.saveSeries({ ...series, format: { ...series.format, episode_count: count } });
-  return { arc: merged, check: R.checkArc(merged, count, series.series_question), by };
+  return { arc: merged, check: forKind(R.checkArc(merged, count, series.series_question), kindOf(series)), by };
 }
 
 // ------------------------------------------------------------------ beats, script, shots
@@ -68,9 +70,10 @@ function arcRow(arc: ArcEpisode[], n: number): ArcEpisode {
 export async function generateBeats(id: string, n: number) {
   const { series, arc, context } = ctx(id, n);
   const row = arcRow(arc, n);
-  const { value, by } = await ask(series, D.beatsBrief(series, row, context), D.readBeats, () => D.draftBeats(series, row), (v) => R.checkBeats(v, series.format.episode_length_sec, series.format.hook_deadline_sec));
+  const check = (v: Beat[]) => forKind(R.checkBeats(v, series.format.episode_length_sec, series.format.hook_deadline_sec), kindOf(series));
+  const { value, by } = await ask(series, D.beatsBrief(series, row, context), D.readBeats, () => D.draftBeats(series, row), check);
   W.saveBeats(id, n, value);
-  return { beats: value, check: R.checkBeats(value, series.format.episode_length_sec, series.format.hook_deadline_sec), by };
+  return { beats: value, check: check(value), by };
 }
 
 export async function generateScript(id: string, n: number) {
@@ -78,11 +81,12 @@ export async function generateScript(id: string, n: number) {
   const row = arcRow(arc, n);
   const beats = W.loadEpisode(id, n).beats;
   if (!beats.length) throw new Error("Write the outline first.");
-  const title = `${series.title.toUpperCase()} · EPISODE ${n} · ${row.title.toUpperCase()}`;
-  const { value, by } = await ask(series, D.scriptBrief(series, row, beats, context), (j) => D.readScript(j, title), () => D.draftScript(series, row, beats), (v) => R.checkScript(v, series.format.episode_length_sec));
+  const title = scriptTitle(series, n, row.title);
+  const check = (v: Script) => forKind(R.checkScript(v, series.format.episode_length_sec, kindOf(series)), kindOf(series));
+  const { value, by } = await ask(series, D.scriptBrief(series, row, beats, context), (j) => D.readScript(j, title), () => D.draftScript(series, row, beats), check);
   W.saveScript(id, n, value);
   W.setEpisodeStatus(id, n, "scripted");
-  return { script: value, check: R.checkScript(value, series.format.episode_length_sec), by };
+  return { script: value, check: check(value), by };
 }
 
 export async function generateShots(id: string, n: number) {
@@ -90,9 +94,10 @@ export async function generateShots(id: string, n: number) {
   const row = arcRow(arc, n);
   const ep = W.loadEpisode(id, n);
   if (!ep.beats.length) throw new Error("Write the outline first.");
-  const { value, by } = await ask(series, D.shotsBrief(series, row, ep.beats, ep.script, context), D.readShots, () => D.draftShots(series, row, ep.beats, ep.script), (v) => R.checkShots(v, series.format.episode_length_sec, series.format.hook_deadline_sec));
+  const check = (v: Shot[]) => forKind(R.checkShots(v, series.format.episode_length_sec, series.format.hook_deadline_sec, kindOf(series)), kindOf(series));
+  const { value, by } = await ask(series, D.shotsBrief(series, row, ep.beats, ep.script, context), D.readShots, () => D.draftShots(series, row, ep.beats, ep.script), check);
   W.saveShots(id, n, value);
-  return { shots: value, check: R.checkShots(value, series.format.episode_length_sec, series.format.hook_deadline_sec), by };
+  return { shots: value, check: check(value), by };
 }
 
 /** Saving a hand-edited shot list applies the same rule the writers get: readable text goes to the editor. */
@@ -100,7 +105,7 @@ export function saveShotsChecked(id: string, n: number, shots: Shot[]) {
   const series = W.loadSeries(id);
   const forced = R.forceEditorForText(shots.map((s, i) => ({ ...s, shot: i + 1 })));
   W.saveShots(id, n, forced.shots);
-  return { shots: forced.shots, forced_to_editor: forced.changed, check: R.checkShots(forced.shots, series.format.episode_length_sec, series.format.hook_deadline_sec) };
+  return { shots: forced.shots, forced_to_editor: forced.changed, check: forKind(R.checkShots(forced.shots, series.format.episode_length_sec, series.format.hook_deadline_sec, kindOf(series)), kindOf(series)) };
 }
 
 // ------------------------------------------------------------------ prompts
@@ -152,7 +157,22 @@ export function attachReferences(series: Series, n: number) {
   );
 }
 
-/** A clip made elsewhere (Meta AI, Gemini) from the copied prompt becomes the next version of its shot. */
+/** A picture made by hand (in Muse, ChatGPT or any other tool) for the character set or the location set. */
+export function addPicture(id: string, kind: "char" | "place", key: string, ext: string, data: Buffer) {
+  const series = W.loadSeries(id);
+  if (!(kind === "char" ? series.characters : series.locations).some((x) => x.id === key)) throw new Error(kind === "char" ? "There is no such character." : "There is no such place.");
+  const base = `${kind === "char" ? "char" : "bg"}-${key.replace(/[^\w-]+/g, "-")}-added`;
+  fs.mkdirSync(W.inside(id, "refs"), { recursive: true });
+  let i = 1;
+  while (["png", "jpg", "webp"].some((x) => fs.existsSync(W.inside(id, `refs/${base}-${i}.${x}`)))) i++; // an earlier picture is kept
+  const rel = `refs/${base}-${i}.${ext}`;
+  fs.writeFileSync(W.inside(id, rel), data);
+  const next: Series = kind === "char" ? { ...series, characters: series.characters.map((x) => (x.id === key ? { ...x, reference_image: rel } : x)) } : { ...series, locations: series.locations.map((x) => (x.id === key ? { ...x, backplate: rel } : x)) };
+  W.saveSeries(next);
+  for (const { n } of W.loadSeason(id).episodes) if (W.loadEpisode(id, n).prompts.length) attachReferences(next, n);
+}
+
+/** A clip made elsewhere (Muse, Higgsfield, ChatGPT) from the copied prompt becomes the next version of its shot. */
 export function addClip(id: string, n: number, shot: number, tool: string, ext: string, data: Buffer) {
   const series = W.loadSeries(id);
   const ep = W.loadEpisode(id, n);
@@ -163,8 +183,8 @@ export function addClip(id: string, n: number, shot: number, tool: string, ext: 
   const file = path.join(W.episodeDir(id, n), rel);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, data);
-  const rows = [...ep.log, { shot: String(shot), version: String(v), tool: `${tool} video (prompt pasted by hand)`, prompt: renderPrompt(p.parts), result_vs_script: "", change_made: v > 1 ? p.pending_change ?? "new take, same prompt" : "", accepted: "", asset: rel }];
-  W.saveLog(id, n, ensureDisclosure(ensureRefRows(id, n, rows), n, series.format.platforms));
+  const rows = [...ep.log, { shot: String(shot), version: String(v), tool: `${tool} video (prompt pasted by hand)`, prompt: promptText(series, p, ep.shots.find((s) => s.shot === shot), ep.script, (f) => fs.existsSync(W.inside(id, f))), result_vs_script: "", change_made: v > 1 ? p.pending_change ?? "new take, same prompt" : "", accepted: "", asset: rel }];
+  W.saveLog(id, n, ensureDisclosure(ensureRefRows(id, n, rows), n, series));
   W.savePrompts(id, n, ep.prompts.map((x) => (x.shot === shot ? { ...x, pending_change: undefined, generated_parts: x.parts } : x)));
   W.setEpisodeStatus(id, n, "generated");
 }
@@ -206,6 +226,7 @@ function plan(id: string, n: number, scope: Scope, only?: string[]): Planned[] {
   const series = W.loadSeries(id);
   const ep = W.loadEpisode(id, n);
   const dir = W.seriesDir(id);
+  const onDisk = (file: string) => fs.existsSync(W.inside(id, file));
   const assets = path.join(W.episodeDir(id, n), "assets");
   const versions = (key: string) => ep.log.filter((r) => r.shot === key).length;
   const out: Planned[] = [];
@@ -280,7 +301,7 @@ function plan(id: string, n: number, scope: Scope, only?: string[]): Planned[] {
       if (v > 1 && !p.pending_change) throw new Error(`Shot ${p.shot}: change ONE part of the prompt before you generate version ${v}.`);
       out.push({
         kind: "video", target: key, provider: series.providers.video, seconds: p.duration_sec, credits: null, note: `Shot ${p.shot} v${v}, ${p.duration_sec} s`, logShot: key, version: v, change: v > 1 ? p.pending_change ?? "" : "",
-        job: { kind: "video", label: `Shot ${p.shot} v${v}`, prompt: videoPrompt(series, p, ep.shots.find((s) => s.shot === p.shot), ep.script), references: p.references.map((r) => W.inside(id, r)), seconds: p.duration_sec, aspect, outBase: path.join(assets, `shot-${pad2(p.shot)}-v${v}`) },
+        job: { kind: "video", label: `Shot ${p.shot} v${v}`, prompt: promptText(series, p, ep.shots.find((s) => s.shot === p.shot), ep.script, onDisk), references: attachmentsFor(series, p, onDisk).filter((x) => x.image).map((x) => W.inside(id, x.path)), seconds: p.duration_sec, aspect, outBase: path.join(assets, `shot-${pad2(p.shot)}-v${v}`) },
         after: () => {
           const cur = W.loadEpisode(id, n).prompts;
           W.savePrompts(id, n, cur.map((x) => (x.shot === p.shot ? { ...x, pending_change: undefined, generated_parts: x.parts } : x)));
@@ -342,10 +363,10 @@ export async function estimate(id: string, n: number, scope: Scope, only?: strin
   };
 }
 
-function ensureDisclosure(rows: PromptLogRow[], n: number, platforms: string): PromptLogRow[] {
+function ensureDisclosure(rows: PromptLogRow[], n: number, series: Series): PromptLogRow[] {
   const rest = rows.filter((r) => r.shot.toUpperCase() !== "DISCLOSURE");
   const old = rows.find((r) => r.shot.toUpperCase() === "DISCLOSURE");
-  return [...rest, old ?? { shot: "DISCLOSURE", version: "", tool: "", prompt: DISCLOSURE_ROW(n, platforms), result_vs_script: "", change_made: "", accepted: "", asset: "" }];
+  return [...rest, old ?? { shot: "DISCLOSURE", version: "", tool: "", prompt: DISCLOSURE_ROW(n, series.format.platforms, isDrama(series)), result_vs_script: "", change_made: "", accepted: "", asset: "" }];
 }
 
 /** Character sheets and backplates are made once and reused. Each episode's log still names the ones it used. */
@@ -381,7 +402,7 @@ export async function generate(id: string, n: number, scope: Scope, token: strin
       }
       const rows = W.loadEpisode(id, n).log;
       rows.push({ shot: j.logShot, version: String(j.version), tool: r.tool, prompt: j.job.prompt, result_vs_script: "", change_made: j.change, accepted: "", asset: rel });
-      W.saveLog(id, n, ensureDisclosure(scope === "shots" ? ensureRefRows(id, n, rows) : rows, n, series.format.platforms));
+      W.saveLog(id, n, ensureDisclosure(scope === "shots" ? ensureRefRows(id, n, rows) : rows, n, series));
       results.push({ target: j.target, ok: true, file: rel });
     } catch (e) {
       results.push({ target: j.target, ok: false, error: redact(e instanceof Error ? e.message : String(e)) });
@@ -440,11 +461,11 @@ export function episodeChecks(id: string, n: number): CheckResult[] {
   const h = series.format.hook_deadline_sec;
   const out: CheckResult[] = [];
   if (ep.beats.length) out.push(R.checkBeats(ep.beats, L, h));
-  if (ep.script) out.push(R.checkScript(ep.script, L));
-  if (ep.shots.length) out.push(R.checkShots(ep.shots, L, h));
-  if (ep.log.length) out.push(R.checkPromptLog(ep.log, series.characters, series.format.aspect_ratio));
+  if (ep.script) out.push(R.checkScript(ep.script, L, kindOf(series)));
+  if (ep.shots.length) out.push(R.checkShots(ep.shots, L, h, kindOf(series)));
+  if (ep.log.length) out.push(R.checkPromptLog(ep.log, series.characters, series.format.aspect_ratio, kindOf(series)));
   if (ep.edl.length) out.push(R.checkEdl(ep.edl, L, h, series.format.aspect_ratio));
-  return out;
+  return out.map((c) => forKind(c, kindOf(series)));
 }
 
 export type { Beat, Script };

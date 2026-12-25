@@ -3,6 +3,7 @@
 // Every rule returns PASS or FAIL with a plain reason, so the app can show them beside the table.
 import type { ArcEpisode, Beat, Character, Check, CheckResult, EdlRow, FormatSheet, Logline, PromptLogRow, Script, Series, Shot } from "./types";
 import { findShape, resolutionOf, shapeOf } from "./frame";
+import { forKind, type Kind, kindOf, KINDS } from "./kinds";
 
 const result = (name: string, okWord: string, checks: Check[]): CheckResult => {
   const bad = checks.filter((c) => !c.ok && c.level !== "advice").length;
@@ -12,7 +13,7 @@ const words = (s: string) => s.trim().split(/\s+/).filter(Boolean);
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 
 // ------------------------------------------------------------------ format sheet (Lab 1)
-export function checkFormat(f: FormatSheet): CheckResult {
+export function checkFormat(f: FormatSheet, kind: Kind = KINDS[0]): CheckResult {
   const cap = (f.caption_style || "").toLowerCase();
   const cad = f.release_cadence || "";
   const chosen = findShape(f.aspect_ratio);
@@ -21,8 +22,10 @@ export function checkFormat(f: FormatSheet): CheckResult {
   return result("Format sheet", "FORMAT", [
     { rule: "aspect_ratio is 9:16, 16:9, 1:1 or 4:5", ok: !!chosen },
     { rule: `resolution is ${resolutionOf(shape)}`, ok: (f.resolution || "").replace(/\s/g, "").toLowerCase() === resolutionOf(shape) },
-    { rule: "episode_length_sec is 45 to 180", ok: f.episode_length_sec >= 45 && f.episode_length_sec <= 180 },
-    { rule: "episode_count is 5 to 100", ok: f.episode_count >= 5 && f.episode_count <= 100 },
+    kind.id === "drama"
+      ? { rule: "episode_length_sec is 45 to 180", ok: f.episode_length_sec >= 45 && f.episode_length_sec <= 180 }
+      : { rule: `each video is ${kind.range[0]} to ${kind.range[1]} seconds`, ok: f.episode_length_sec >= kind.range[0] && f.episode_length_sec <= kind.range[1] },
+    kind.id === "drama" ? { rule: "episode_count is 5 to 100", ok: f.episode_count >= 5 && f.episode_count <= 100 } : { rule: "there are 1 to 100 videos", ok: f.episode_count >= 1 && f.episode_count <= 100 },
     { rule: "hook_deadline_sec is 3 or less", ok: f.hook_deadline_sec > 0 && f.hook_deadline_sec <= 3 },
     { rule: "captions are burned in, inside the safe zone", ok: cap.includes("safe zone") && cap.includes("burn") },
     { rule: "release_cadence names a pattern and a time", ok: /\d/.test(cad) && words(cad).length >= 3 },
@@ -32,7 +35,7 @@ export function checkFormat(f: FormatSheet): CheckResult {
 }
 
 // ------------------------------------------------------------------ logline and characters (Lab 2)
-export function checkBible(logline: Logline, characters: Character[]): CheckResult {
+export function checkBible(logline: Logline, characters: Character[], kind: Kind = KINDS[0]): CheckResult {
   const n = words(logline.text).length;
   const roles = new Set(characters.map((c) => c.role));
   return result("Series bible", "BIBLE", [
@@ -48,7 +51,7 @@ export function checkBible(logline: Logline, characters: Character[]): CheckResu
     { rule: "there is a lead and an opponent", ok: roles.has("lead") && roles.has("opponent") },
     {
       rule: "every character has identity words that never change",
-      ok: characters.length > 0 && characters.every((c) => c.identity.filter((w) => w.trim()).length >= 2),
+      ok: (characters.length > 0 || kind.id !== "drama") && characters.every((c) => c.identity.filter((w) => w.trim()).length >= 2),
       detail: "two or more per character; the course uses four",
     },
   ]);
@@ -121,7 +124,8 @@ export function checkArc(episodes: ArcEpisode[], expectedCount?: number, seriesQ
 
 // ------------------------------------------------------------------ beat sheet and script (Lab 3)
 export const BEAT_ORDER = ["hook", "setup", "turn", "escalation", "cliffhanger"];
-export const wordLimit = (lengthSec: number) => Math.round(lengthSec * 1.5); // the course: about 90 spoken words in 60 seconds
+/** The course: about 90 spoken words in 60 seconds. A narrated advert or explainer runs at talking speed. */
+export const wordLimit = (lengthSec: number, kind: Kind = KINDS[0]) => Math.round(lengthSec * (kind.id === "drama" || kind.id === "short-film" ? 1.5 : 2.3));
 export const LINE_WORD_LIMIT = 12;
 
 export function checkBeats(beats: Beat[], lengthSec: number, hookDeadline = 3): CheckResult {
@@ -141,11 +145,11 @@ export function checkBeats(beats: Beat[], lengthSec: number, hookDeadline = 3): 
 export const spokenWords = (script: Script | null) =>
   (script?.lines ?? []).filter((l) => l.kind === "VO" || l.kind === "DIALOGUE").reduce((n, l) => n + words(l.text).length, 0);
 
-export function checkScript(script: Script | null, lengthSec: number): CheckResult {
+export function checkScript(script: Script | null, lengthSec: number, kind: Kind = KINDS[0]): CheckResult {
   const lines = script?.lines ?? [];
   const spoken = lines.filter((l) => l.kind === "VO" || l.kind === "DIALOGUE");
   const total = spokenWords(script);
-  const limit = wordLimit(lengthSec);
+  const limit = wordLimit(lengthSec, kind);
   const long = spoken.filter((l) => words(l.text).length > LINE_WORD_LIMIT).map((l) => `${fmtTime(l.time_sec)} (${words(l.text).length})`);
   const order = lines.every((l, i) => i === 0 || l.time_sec >= lines[i - 1].time_sec);
   return result("Script", "SCRIPT", [
@@ -176,14 +180,16 @@ export function forceEditorForText(shots: Shot[]): { shots: Shot[]; changed: num
   return { shots: out, changed };
 }
 
-export function shotCountRange(lengthSec: number): [number, number] {
-  return [Math.ceil(lengthSec / MAX_SHOT_SEC), Math.max(Math.ceil(lengthSec / MAX_SHOT_SEC), Math.round(lengthSec / 7.5))];
+/** The course range for a micro drama. Other kinds may cut faster, down to 3 seconds a shot on average. */
+export function shotCountRange(lengthSec: number, kind: Kind = KINDS[0]): [number, number] {
+  const lo = Math.ceil(lengthSec / MAX_SHOT_SEC);
+  return [lo, Math.max(lo, Math.round(lengthSec / (kind.id === "drama" ? 7.5 : 3)))];
 }
 
-export function checkShots(shots: Shot[], lengthSec: number, hookDeadline = 3): CheckResult {
+export function checkShots(shots: Shot[], lengthSec: number, hookDeadline = 3, kind: Kind = KINDS[0]): CheckResult {
   const lens = shots.map((s) => s.end_sec - s.start_sec);
   const total = lens.reduce((a, b) => a + b, 0);
-  const [lo, hi] = shotCountRange(lengthSec);
+  const [lo, hi] = shotCountRange(lengthSec, kind);
   const cov = shots.map((s) => s.coverage);
   const multi = shots.filter((s) => !s.action.trim() || MULTI_RE.test(s.action) || TWO_RE.test(`${s.subject} ${s.action}`)).map((s) => s.shot);
   const text = shots.filter((s) => TEXT_RE.test(`${s.subject} ${s.action}`) && s.coverage !== "editor").map((s) => s.shot);
@@ -209,7 +215,7 @@ export function checkShots(shots: Shot[], lengthSec: number, hookDeadline = 3): 
 // ------------------------------------------------------------------ prompt log (Lab 4)
 export const FIVE_PARTS = ["SHOT TYPE", "SUBJECT", "ACTION", "LIGHTING", "STYLE"];
 
-export function checkPromptLog(rows: PromptLogRow[], characters: Character[] = [], aspect = "9:16"): CheckResult {
+export function checkPromptLog(rows: PromptLogRow[], characters: Character[] = [], aspect = "9:16", kind: Kind = KINDS[0]): CheckResult {
   const shape = shapeOf(aspect);
   const disc = rows.filter((r) => r.shot.trim().toUpperCase() === "DISCLOSURE");
   const work = rows.filter((r) => r.shot.trim().toUpperCase() !== "DISCLOSURE" && r.prompt.trim());
@@ -228,7 +234,7 @@ export function checkPromptLog(rows: PromptLogRow[], characters: Character[] = [
       if (here.length > 0 && here.length < c.identity.filter((w) => w.trim()).length) drift.push(`${r.shot} v${r.version}: ${c.name}`);
     }
   return result("Prompt log", "PROMPT LOG", [
-    { rule: "a character sheet and at least 3 video shots are logged", ok: [...by.keys()].some((s) => s.toLowerCase().includes("char")) && new Set(video.map((r) => r.shot)).size >= 3 },
+    kind.id !== "drama" ? { rule: "at least one filmed shot is logged", ok: video.length > 0 } : { rule: "a character sheet and at least 3 video shots are logged", ok: [...by.keys()].some((s) => s.toLowerCase().includes("char")) && new Set(video.map((r) => r.shot)).size >= 3 },
     { rule: "every video prompt names shot type, subject, action, lighting and style", ok: video.length > 0 && video.every((r) => FIVE_PARTS.every((p) => r.prompt.toUpperCase().includes(p))) },
     { rule: `every video prompt asks for ${shape.words}`, ok: video.length > 0 && video.every((r) => r.prompt.includes(shape.id)) },
     { rule: "every later version records the ONE change made", ok: noChange.length === 0, detail: noChange.join(", ") || undefined },
@@ -268,7 +274,8 @@ export function checkEdl(rows: EdlRow[], lengthSec: number, hookDeadline = 3, as
 
 // ------------------------------------------------------------------ the whole series at a glance
 export function checkSeries(series: Series, arc: ArcEpisode[]): CheckResult[] {
-  return [checkFormat(series.format), checkBible(series.logline, series.characters), checkArc(arc, series.format.episode_count, series.series_question)];
+  const kind = kindOf(series);
+  return [checkFormat(series.format, kind), checkBible(series.logline, series.characters, kind), checkArc(arc, series.format.episode_count, series.series_question)].map((c) => forKind(c, kind));
 }
 
 export function fmtTime(sec: number) {

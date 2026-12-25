@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { edlToCsv, logToCsv, shotsToCsv, beatsToCsv, scriptToText } from "../shared/courseCsv";
 import { shapeOf } from "../shared/frame";
+import { isDrama, kindOf, Unit } from "../shared/kinds";
 import { DISCLOSURE_ROW } from "../shared/prompt";
 import { fmtTime } from "../shared/rules";
 import { cardWithin, isCard, scenesOf, typedOver } from "../shared/scenes";
@@ -15,22 +16,22 @@ import { colourFor, ffmpegAvailable } from "./providers/media/mock";
 import { run } from "./run";
 import * as W from "./workspace";
 
-export const editTitle = (series: Series, ep: Episode) => `${series.title} Ep${ep.n} - ${ep.arc?.title ?? ""}`.trim();
+export const editTitle = (series: Series, ep: Episode) => isDrama(series) ? `${series.title} Ep${ep.n} - ${ep.arc?.title ?? ""}`.trim() : `${series.title}${ep.n > 1 ? ` ${ep.n}` : ""}`;
 
 export function disclosureText(series: Series, n: number, tools: string[]): string {
-  return `AI DISCLOSURE: ${series.title}, Episode ${n}
+  return `AI DISCLOSURE: ${series.title}, ${Unit(series)} ${n}
 ${series.fictional_note || "Every person, shop and brand in this series is fictional."}
 
-${DISCLOSURE_ROW(n, series.format.platforms)}
-Tools logged for this episode: ${tools.length ? tools.join("; ") : "none yet"}.
+${DISCLOSURE_ROW(n, series.format.platforms, isDrama(series))}
+Tools logged for this ${kindOf(series).unit}: ${tools.length ? tools.join("; ") : "none yet"}.
 
 BEFORE YOU PUBLISH
 [ ] TikTok: switch on the AI-generated label (required for realistic AI images, audio or video).
 [ ] YouTube: tick the altered or synthetic content box at upload.
 [ ] Instagram Reels: add the AI label.
-[ ] Say in the caption or the pinned comment that the series is AI-generated fiction.
-[ ] No real person, real brand or cloned voice appears in this episode.
-[ ] The client has approved the episode.
+[ ] Say in the caption or the pinned comment that ${isDrama(series) ? "the series is AI-generated fiction" : "it was made with AI"}.
+[ ] No real person, real brand or cloned voice appears in this ${kindOf(series).unit}.
+[ ] The client has approved the ${kindOf(series).unit}.
 
 Platform rules change. Read each platform's current help page before you publish. This note is not legal advice.
 `;

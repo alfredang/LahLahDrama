@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import { checkContinuity, storySoFar, syncContinuity } from "../shared/continuity";
 import * as C from "../shared/courseCsv";
 import { parseCsv, toCsv } from "../shared/csv";
-import { buildPrompt, changedParts, identityPhrase, missingIdentity, parsePrompt, renderPrompt, resolveCharacter, resolveLocation, videoPrompt } from "../shared/prompt";
+import { buildPrompt, changedParts, identityPhrase, missingIdentity, parsePrompt, promptText, resolveCharacter, resolveLocation } from "../shared/prompt";
 import { checkArc, checkShots, FIVE_PARTS } from "../shared/rules";
+import type { Script } from "../shared/types";
 import { redact } from "../server/env";
 import { higgsfieldArgs, mediaUrls } from "../server/providers/media/higgsfield";
 import { svgCard, wavTone } from "../server/providers/media/mock";
@@ -16,26 +17,33 @@ series.locations = series.locations.map((l) => ({ ...l, backplate: `refs/bg-${l.
 const shots = sampleShots();
 
 describe("five-part prompts", () => {
-  it("sends the words spoken in the shot to a connected video tool, inside AUDIO", () => {
+  const text = (i: number, script: Script | null = null, s = series) => promptText(s, buildPrompt(s, shots[i]), shots[i], script);
+  it("puts the words spoken in the shot inside AUDIO, and says whose lips move", () => {
     const script = sampleScript();
-    const darren = videoPrompt(series, buildPrompt(series, shots[3]), shots[3], script);
-    expect(parsePrompt(darren).audio).toMatch(/ON CAMERA, Darren.* says: "Thirty days, Mei Lin\. After that, the shop is sold\."/);
-    expect(parsePrompt(darren).avoid).toBe(parsePrompt(renderPrompt(buildPrompt(series, shots[3]).parts)).avoid);
-    expect(videoPrompt(series, buildPrompt(series, shots[1]), shots[1], script)).toContain("nobody's lips move");
-    // Nobody speaks in shot 1: the prompt stays as it was.
-    expect(videoPrompt(series, buildPrompt(series, shots[0]), shots[0], script)).toBe(renderPrompt(buildPrompt(series, shots[0]).parts));
+    const darren = parsePrompt(text(3, script)).audio;
+    expect(darren).toContain('"Thirty days, Mei Lin. After that, the shop is sold."');
+    expect(darren).toMatch(/Darren.*on camera, lips in sync/);
+    expect(text(1, script)).not.toContain("lips in sync"); // a voice-over: nobody on screen speaks
+    expect(text(0, script)).toBe(text(0)); // nobody speaks in shot 1
   });
-  it("writes all five parts plus AUDIO and AVOID, in vertical 9:16", () => {
-    const text = renderPrompt(buildPrompt(series, shots[1]).parts);
-    for (const part of [...FIVE_PARTS, "AUDIO", "AVOID"]) expect(text).toContain(`${part}:`);
-    expect(text).toContain("vertical 9:16");
+  it("writes all five parts plus AUDIO and AVOID, each on its own line, in vertical 9:16", () => {
+    for (const part of [...FIVE_PARTS, "AUDIO", "AVOID"]) expect(text(1)).toMatch(new RegExp(`^${part}: `, "m"));
+    expect(text(1)).toContain("vertical 9:16");
+  });
+  it("numbers the pictures in the order they are attached, and never counts a placeholder", () => {
+    expect(text(1)).toMatch(/REFERENCES: Mei Lin Tan is 27/); // .svg placeholders only: described in words
+    expect(text(1)).not.toContain("Image 1");
+    const drawn = { ...series, characters: series.characters.map((c) => ({ ...c, reference_image: `refs/char-${c.id}.jpg` })), locations: series.locations.map((l) => ({ ...l, backplate: `refs/bg-${l.id}.jpg` })) };
+    expect(text(1, null, drawn)).toMatch(/REFERENCES: Image 1 shows Mei Lin.*Image 2 is the place/);
+    const placeOnly = { ...drawn, characters: series.characters };
+    expect(text(1, null, placeOnly)).toMatch(/REFERENCES: Mei Lin Tan is 27.* Image 1 is the place/);
   });
   it("injects the character's identity words verbatim into every prompt that shows them", () => {
     const mei = series.characters[0];
     for (const s of shots.filter((x) => x.character === "mei-lin")) {
       const p = buildPrompt(series, s);
       for (const w of mei.identity) expect(p.parts.subject).toContain(w);
-      expect(p.parts.subject.startsWith(identityPhrase(mei))).toBe(true);
+      expect(p.parts.subject).toContain(identityPhrase(mei));
       expect(p.character).toBe("mei-lin");
     }
     expect(buildPrompt(series, shots[3]).parts.subject).toContain("property folder under one arm"); // Darren
@@ -51,9 +59,10 @@ describe("five-part prompts", () => {
     expect(resolveLocation(shots[3], series.locations)?.id).toBe("shop-night"); // "shop doorway"
     expect(resolveLocation({ ...shots[3], location: "five-foot way outside" }, series.locations)?.id).toBe("five-foot-way");
   });
-  it("round-trips a prompt through text", () => {
+  it("reads a prompt back from its text", () => {
     const parts = buildPrompt(series, shots[5]).parts;
-    expect(parsePrompt(renderPrompt(parts))).toEqual(Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.replace(/\.$/, "")])));
+    const back = parsePrompt(text(5));
+    for (const k of ["shot_type", "action", "lighting", "style"] as const) expect(back[k].toLowerCase()).toContain(parts[k].replace(/\.$/, "").toLowerCase());
   });
   it("counts the parts that changed and spots a lost identity word", () => {
     const p = buildPrompt(series, shots[1]).parts;

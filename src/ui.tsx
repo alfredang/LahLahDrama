@@ -1,5 +1,7 @@
 // Small shared pieces: an editable table, a rule-check list, form fields, and the busy/error wrapper.
 import { useRef, useState, type ReactNode } from "react";
+import { FILM_TOOLS, type FilmTool } from "../shared/tools";
+import { copyText } from "./clipboard";
 import { SHAPES, shapeOf } from "../shared/frame";
 import type { CheckResult } from "../shared/types";
 import { plain, plainName } from "../shared/plain";
@@ -134,6 +136,24 @@ export const ShapeSelect = ({ value, onChange }: { value: string; onChange: (v: 
     {SHAPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
   </select>
 );
+
+/** Copies at once and says so on the button itself. */
+export function CopyButton({ text, label, primary, disabled }: { text: string; label: string; primary?: boolean; disabled?: boolean }) {
+  const [done, setDone] = useState(false);
+  const click = () => {
+    copyText(text);
+    setDone(true);
+    window.setTimeout(() => setDone(false), 1600);
+  };
+  return <button className={primary ? "primary" : "ghost small"} disabled={disabled} onClick={click}>{done ? "Copied" : label}</button>;
+}
+export const ToolPick = ({ value, onChange }: { value: FilmTool; onChange: (t: FilmTool) => void }) => (
+  <div className="seg" role="group" aria-label="Where to film">
+    {FILM_TOOLS.map((t) => <button key={t.id} className={t.id === value ? "on" : ""} aria-pressed={t.id === value} onClick={() => onChange(t.id)}>{t.name}</button>)}
+  </div>
+);
+/** Name the file, not the whole path: the folder is always Downloads. */
+export const savedAs = (file: string) => `Saved in your Downloads folder: ${file.split(/[\\/]/).pop()}.`;
 
 /** Run an async action with a busy flag and a visible error. */
 export function useAction() {

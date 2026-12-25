@@ -58,7 +58,7 @@ it("carries every real picture and clip, and the brief points only at files that
 
   const r = assetPack(id);
   const names = list(r.file).map((n) => n.slice(root.length + 1));
-  expect(names).toContain("refs/char-lead.png");
+  expect(names).toContain("character-set/char-mei-lin.png");
   expect(names).toContain("episodes/ep01/assets/real-v1.mp4");
   for (const f of ["episodes/ep01/assets/mock-v1.mp4", "episodes/ep01/export/clips/shot-01.mp4", ".history/old.json", "autopilot.json"]) expect(names).not.toContain(f);
 

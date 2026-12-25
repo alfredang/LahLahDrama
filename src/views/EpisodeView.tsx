@@ -1,16 +1,17 @@
-// One episode, six steps: beats -> script -> shots -> prompts -> generate and log -> edit list and export.
+// The tables of one episode: outline, script and shots in Pre-Production, the results in Production,
+// the edit list in Post-Production. The prompts have their own page (PromptsView).
 import { useEffect, useRef, useState } from "react";
-import { changedParts, renderPrompt, videoMessage } from "../../shared/prompt";
+import { Unit, kindOf, scriptTitle } from "../../shared/kinds";
 import { spokenWords, wordLimit } from "../../shared/rules";
-import type { BatchEstimate, Beat, EdlRow, PromptLogRow, PromptParts, Script, ScriptLine, Series, Shot, ShotPrompt } from "../../shared/types";
-import { PROMPT_PART_LABELS, epDir } from "../../shared/types";
+import type { BatchEstimate, Beat, EdlRow, PromptLogRow, ScriptLine, Series, Shot, ShotPrompt } from "../../shared/types";
+import { epDir } from "../../shared/types";
 import { api, type EpisodeView as EpView } from "../api";
-import { copyText, editing } from "../clipboard";
+import { editing } from "../clipboard";
 import { FRAMING_WORDS, HOW_WORDS, PART_WORDS, plain } from "../../shared/plain";
 import { Checks, FilePick, Grid, Media, Status, useAction, writerName, type Col } from "../ui";
 
 type Kind = "beats" | "script" | "shots" | "edl";
-const STEPS = ["Outline", "Script", "Shots", "Prompts", "Make and check", "Edit list"] as const;
+const STEPS = ["Outline", "Script", "Shots", "", "Check the clips", "Edit list"] as const;
 const BEAT_COLS: Col<Beat>[] = [
   { key: "beat", label: "Part", width: "13rem", type: "select", options: ["hook", "setup", "turn", "escalation", "cliffhanger"], words: PART_WORDS },
   { key: "start_sec", label: "Start (s)", width: "5.5rem", type: "number" },
@@ -32,7 +33,7 @@ const EDL_COLS: Col<EdlRow>[] = [
   { key: "continuity_fix", label: "Matching fix (hair, clothes, props)", width: "28%" },
 ];
 
-export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Series; n: number; steps: number[]; onSeriesChanged: () => void }) {
+export function EpisodeView({ series, n, steps, bare, onSeriesChanged }: { series: Series; n: number; steps: number[]; bare?: boolean; onSeriesChanged: () => void }) {
   const id = series.id;
   const [v, setV] = useState<EpView | null>(null);
   const [picked, setStep] = useState(0);
@@ -71,9 +72,11 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
 
   const ep = v.episode;
   const L = series.format.episode_length_sec;
+  const limit = wordLimit(L, kindOf(series));
+  const unit = Unit(series).toLowerCase();
   const check = (name: string) => v.checks.filter((c) => c.name === name);
   const act = (label: string, fn: () => Promise<EpView>, done?: (x: EpView) => string, fresh?: Kind) => a.run(label, async () => { const x = await fn(); take(x, fresh); onSeriesChanged(); return done?.(x); });
-  const title = `${series.title.toUpperCase()} · EPISODE ${n} · ${(ep.arc?.title ?? "").toUpperCase()}`;
+  const title = scriptTitle(series, n, ep.arc?.title ?? "");
   const words = spokenWords({ title, lines });
   const done = [ep.beats.length > 0, !!ep.script, ep.shots.length > 0, ep.prompts.length > 0, ep.log.some((r) => r.accepted.toLowerCase() === "yes"), ep.exported.length > 0];
   const writerLabel = series.providers.writing === "mock" ? "the practice writer" : writerName(series.providers.writing);
@@ -89,11 +92,11 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
   };
 
   return (
-    <div className="view">
-      <header className="view-head">
+    <div className={bare ? "view bare" : "view"}>
+      {!bare && <header className="view-head">
         <div>
           <h2>
-            Episode {n}
+            {Unit(series)} {n}
             {ep.arc?.title ? `: ${ep.arc.title}` : ""}
           </h2>
           {ep.arc ? (
@@ -101,23 +104,23 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
               <b>First image</b> {ep.arc.hook} · <b>Surprise</b> {ep.arc.turn} · <b>Ending</b> {ep.arc.cliffhanger} · <b>Tension</b> {ep.arc.stakes} · <b>Question left open</b> {ep.arc.open_question}
             </p>
           ) : (
-            <p className="muted">This episode is not planned yet. Open Episodes, then Episode plan.</p>
+            <p className="muted">This {unit} is not planned yet. Open Episodes, then {Unit(series)} plan.</p>
           )}
         </div>
-      </header>
-      <nav className="steps" aria-label="Episode steps">
+      </header>}
+      {!bare && steps.length > 1 && <nav className="steps" aria-label="Episode steps">
         {steps.map((i) => (
           <button key={i} className={`${i === step ? "on" : ""}${done[i] ? " done" : ""}`} onClick={() => setStep(i)} aria-current={i === step ? "step" : undefined}>
             <span className="n">{i + 1}</span>
             {STEPS[i]}
           </button>
         ))}
-      </nav>
+      </nav>}
       <Status a={a} />
-      <details className="sofar">
+      {!bare && <details className="sofar">
         <summary>The story so far (the writer reads this first)</summary>
         <pre>{plain(v.story_so_far)}</pre>
-      </details>
+      </details>}
 
       {step === 0 && (
         <section className="card">
@@ -143,7 +146,7 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
         <section className="card">
           <div className="card-head">
             <p className="muted">
-              <b className={words > wordLimit(L) ? "over" : ""}>{words}</b> of {wordLimit(L)} spoken words for {L} seconds. Say less than the picture: cut every line that describes what we can already see.
+              <b className={words > limit ? "over" : ""}>{words}</b> of {limit} spoken words for {L} seconds. Say less than the picture: cut every line that describes what we can already see.
             </p>
             <div className="actions">
               <FilePick label="Import script.txt" accept=".txt" onText={(t) => a.run("Importing", async () => (await api.importCsv(id, "script", t, n), take(await api.episode(id, n), "script"), "Script imported."))} />
@@ -198,35 +201,17 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
         </section>
       )}
 
-      {step === 3 && (
-        <section className="card">
-          <div className="card-head">
-            <p className="muted">One prompt for each shot you film with AI. The app adds the character's fixed look words and pictures for you. After the first version, change one part at a time.</p>
-            <div className="actions">
-              <button className="ghost" disabled={!!a.busy || !ep.shots.length || series.providers.writing === "mock"} onClick={() => act(`Sharpening the prompts with ${writerLabel}`, () => api.post(id, n, "prompts/polish"), (x) => `Prompts sharpened by ${x.by}.`)}>
-                Sharpen with {writerLabel}
-              </button>
-              <button className="primary" disabled={!!a.busy || !ep.shots.length} onClick={() => act("Building prompts", () => api.post(id, n, "prompts/build"), (x) => (x.kept?.length ? `Prompts built. Shot ${x.kept.join(", ")} already has versions, so its prompt was kept.` : "Prompts built from the shot list."))}>
-                {ep.prompts.length ? "Rebuild from the shot list" : "Build prompts"}
-              </button>
-            </div>
-          </div>
-          {!ep.prompts.length && <p className="empty">No prompts yet. Build them from the shot list.</p>}
-          {ep.prompts.map((p) => (
-            <PromptCard key={p.shot} p={p} series={series} shot={ep.shots.find((s) => s.shot === p.shot)} script={ep.script} versions={ep.log.filter((r) => r.shot === String(p.shot)).length} busy={!!a.busy} onClip={(tool, f) => act(`Adding the clip to shot ${p.shot}`, () => api.addClip(id, n, p.shot, tool, f), () => `Clip added to shot ${p.shot}. Check it under Prompts, step 5.`)} onError={a.setError} onRefine={(part, value) => act("Saving the change", () => api.post(id, n, "prompts/refine", { shot: p.shot, part, value }), () => `Shot ${p.shot}: one change saved. Generate the next version in step 5.`)} />
-          ))}
-        </section>
-      )}
-
       {step === 4 && (
         <section className="card">
           <div className="card-head">
-            <p className="muted">
-              Make the pictures first, then the video, then the voices. You see the cost and confirm first. Video tool: <b>{writerName(series.providers.video)}</b>. Then check each result against the script. No credits? Press Export to use Meta Muse or ChatGPT.
-            </p>
+            <div>
+              <h3>Check each clip against the script</h3>
+              <p className="muted">
+                Say what matches and what does not, then accept one version of each shot. To film from inside the app instead, use the buttons here: video tool <b>{writerName(series.providers.video)}</b>. You see the cost and confirm first.
+              </p>
+            </div>
             <div className="actions">
-              <button className="ghost" disabled={!!a.busy} onClick={() => ask("refs")}>Characters and places</button>
-              <button className="primary" disabled={!!a.busy || !ep.prompts.length} onClick={() => ask("shots")}>Film the shots</button>
+              <button className="ghost" disabled={!!a.busy || !ep.prompts.length} onClick={() => ask("shots")}>Film with {writerName(series.providers.video)}</button>
               <button className="ghost" disabled={!!a.busy || !ep.script} onClick={() => ask("voices")}>Voice lines</button>
               <a className="ghost small button" href={api.csvUrl(id, "log", n)}>Export prompt-log.csv</a>
             </div>
@@ -239,7 +224,10 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
       {step === 5 && (
         <section className="card">
           <div className="card-head">
-            <p className="muted">The order of the shots and why each cut is there. Note at least one thing you fixed so the shots match, such as hair, clothes or props. Build a folder for CapCut or another editor here too.</p>
+            <div>
+              <h3>Edit list</h3>
+              <p className="muted">The order of the shots and why each cut is there. Note at least one thing you fixed so the shots match, such as hair, clothes or props. Build a folder for CapCut or another editor here too.</p>
+            </div>
             <div className="actions">
               <button className="ghost" disabled={!!a.busy || !ep.shots.length || dirty.includes("edl")} onClick={() => act("Building the edit list", () => api.post(id, n, "edl/build"), () => "Edit list built from the shot list. Your reasons and fixes were kept.", "edl")}>
                 {ep.edl.length ? "Refresh from the shot list" : "Build the edit list"}
@@ -274,83 +262,13 @@ export function EpisodeView({ series, n, steps, onSeriesChanged }: { series: Ser
   );
 }
 
-function PromptCard({ p, series, shot, script, versions, busy, onClip, onError, onRefine }: { p: ShotPrompt; series: Series; shot?: Shot; script: Script | null; versions: number; busy: boolean; onClip: (tool: string, f: File) => void; onError: (m: string) => void; onRefine: (part: keyof PromptParts, value: string) => void }) {
-  const [part, setPart] = useState<keyof PromptParts>("action");
-  const [value, setValue] = useState(p.parts.action);
-  useEffect(() => setValue(p.parts[part]), [part, p]);
-  const who = series.characters.find((c) => c.id === p.character);
-  const draft = { ...p.parts, [part]: value };
-  const diff = changedParts(p.generated_parts ?? p.parts, draft);
-  return (
-    <div className="prompt">
-      <div className="prompt-head">
-        <b>Shot {p.shot}</b>
-        <span className="muted">{p.duration_sec} s · {who ? who.name : "no character"} · {versions} version{versions === 1 ? "" : "s"} made</span>
-        <span className="refs">{p.references.map((r) => <img key={r} className={r.includes("char-") ? "face" : undefined} src={api.file(series.id, r)} alt={`Reference image ${r}`} title={r} />)}</span>
-      </div>
-      <dl>
-        {PROMPT_PART_LABELS.map(([k, label]) => (
-          <div key={k}>
-            <dt>{label}</dt>
-            <dd>{p.parts[k]}</dd>
-          </div>
-        ))}
-      </dl>
-      {p.pending_change && <p className="callout small">Change waiting for the next version: <b>{p.pending_change}</b></p>}
-      {versions > 0 && (
-        <div className="refine">
-          <label>
-            Change ONE part
-            <select value={part} onChange={(e) => setPart(e.target.value as keyof PromptParts)}>
-              {PROMPT_PART_LABELS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-            </select>
-          </label>
-          <textarea aria-label={`New text for shot ${p.shot}`} rows={2} value={value} onChange={(e) => setValue(e.target.value)} />
-          <button className="ghost" disabled={busy || diff.length !== 1} onClick={() => onRefine(part, value)} title={diff.length > 1 ? `You would change ${diff.join(" and ")}` : ""}>
-            Save this one change
-          </button>
-        </div>
-      )}
-      <PasteOut p={p} message={videoMessage(series, p, shot, script, { sheet: real(who?.reference_image), place: real(series.locations.find((l) => l.id === p.location_id)?.backplate) })} seriesId={series.id} busy={busy} onClip={onClip} onError={onError} />
-      <details>
-        <summary>The prompt as sent</summary>
-        <p className="mono">{renderPrompt(p.parts)}</p>
-      </details>
-    </div>
-  );
-}
-
-const real = (file: string | undefined) => !!file && /\.(png|jpe?g|webp)$/i.test(file); // a mock card is not a picture to attach
-
-/** Film this shot by hand in Meta Muse or Gemini: copy, paste there, then add the clip here. */
-function PasteOut({ p, message, seriesId, busy, onClip, onError }: { p: ShotPrompt; message: string; seriesId: string; busy: boolean; onClip: (tool: string, f: File) => void; onError: (m: string) => void }) {
-  const [site, setSite] = useState<"meta" | "gemini" | "">("");
-  const send = (to: "meta" | "gemini") => {
-    copyText(message);
-    setSite(to);
-    api.openSite(to).catch((e: Error) => onError(e.message));
-  };
-  return (
-    <div className="paste">
-      <button className="ghost small" onClick={() => send("meta")}>Copy and open Muse</button>
-      <button className="ghost small" onClick={() => send("gemini")}>Copy and open Gemini</button>
-      {p.references.length > 0 && <button className="linkish" onClick={() => api.openRefs(seriesId).catch((e: Error) => onError(e.message))}>Show reference images</button>}
-      <label className={`ghost small button${busy ? " off" : ""}`}>
-        Add the finished clip
-        <input type="file" accept="video/mp4,video/quicktime,video/webm" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) onClip(site, f); e.target.value = ""; }} />
-      </label>
-      {site && <span className="muted">Prompt copied. Paste it in {site === "meta" ? "Muse" : "Gemini"}, download the video, then add it here.</span>}
-    </div>
-  );
-}
-
 function LogList({ id, n, rows, prompts, busy, onJudge, onAgain }: { id: string; n: number; rows: PromptLogRow[]; prompts: ShotPrompt[]; busy: boolean; onJudge: (r: PromptLogRow, result: string, accepted: boolean) => void; onAgain: (shot: string) => void }) {
   // Keep every version of a shot together, in the order the shots first appear in the log.
   const all = rows.filter((r) => r.shot.toUpperCase() !== "DISCLOSURE");
   const first = (shot: string) => all.findIndex((r) => r.shot === shot);
   const work = [...all].sort((x, y) => first(x.shot) - first(y.shot) || Number(x.version) - Number(y.version));
   const disc = rows.find((r) => r.shot.toUpperCase() === "DISCLOSURE");
-  if (!work.length) return <p className="empty">Nothing generated yet. Start with the characters and places, then the shots.</p>;
+  if (!work.length) return <p className="empty">No clips yet. Add your finished clips above.</p>;
   return (
     <div className="log">
       {work.map((r) => (

@@ -18,7 +18,7 @@ const W = await import("../server/workspace");
 const P = await import("../server/pipeline");
 const R = await import("../shared/rules");
 const { checkContinuity } = await import("../shared/continuity");
-const { musePack, readClipName, clipName } = await import("../server/musePack");
+const { filmPack, readClipName, clipName } = await import("../server/filmPack");
 const { exportPack, joinPacks } = await import("../server/exportPack");
 const { openInVideo } = await import("../server/lahlahVideo");
 const { handle } = await import("../server/api");
@@ -89,22 +89,22 @@ describe("Muse pack", () => {
     const s = W.loadSeries(id);
     fs.writeFileSync(W.inside(id, "refs/char-rachel.png"), plainPng(8, 4, "336699"));
     W.saveSeries({ ...s, characters: s.characters.map((c) => (c.id === "rachel" ? { ...c, reference_image: "refs/char-rachel.png" } : { ...c, reference_image: `refs/none-${c.id}.svg` })) });
-    const r = musePack(id, episodes);
+    const r = filmPack(id, episodes);
     expect(path.dirname(r.file)).toBe(process.env.LAHLAH_DOWNLOADS);
     const files = readZip(r.file);
     const list = [...files.keys()].join("\n");
     if (list) {
-      for (const f of ["START-HERE.txt", "clips.json", "characters/rachel.png", "ep01/storyboard.html", "ep06/prompts.txt"]) expect(list).toContain(f);
+      for (const f of ["START-HERE.txt", "clips.json", "character-set/char-rachel.png", "ep01/storyboard.html", "prompts-ep06.txt"]) expect(list).toContain(f);
       expect(list).not.toContain(".svg");
       const clips = JSON.parse(files.get(`${id}-muse/clips.json`)!.toString()).clips;
       expect(clips).toHaveLength(r.clips);
       expect(clips[1]).toMatchObject({ save_as: "ep01-shot-02.mp4", aspect: "9:16" });
-      expect(clips[1].attach).toContain("characters/rachel.png");
+      expect(clips[1].attach).toContain("character-set/char-rachel.png");
       expect(clips[1].prompt).toContain("Do you know what this jacket cost?");
       expect(clips[1].prompt).toContain("emerald green blazer");
     }
     expect(r.notes.join(" ")).toContain("Marcus Thio");
-    expect(musePack(id, [1]).file).not.toBe(musePack(id, [1]).file); // an earlier ZIP is never overwritten
+    expect(filmPack(id, [1]).file).not.toBe(filmPack(id, [1]).file); // an earlier ZIP is never overwritten
   });
 });
 

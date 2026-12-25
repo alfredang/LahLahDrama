@@ -5,6 +5,7 @@
 //   how many shots and the exact total; each shot then goes through the normal estimate/token gate.
 import path from "node:path";
 import fs from "node:fs";
+import { findKind } from "../shared/kinds";
 import type { AutopilotOptions, AutopilotRun } from "../shared/types";
 import { log, redact } from "./env";
 import { exportPack } from "./exportPack";
@@ -55,8 +56,9 @@ export function startNew(q: Record<string, unknown>): string {
   const o = cleanOptions(q);
   if (o.idea.length < 10) throw new Error("Describe your storyline in a sentence or two.");
   const typed = String(q.title ?? "").trim();
-  const length = Math.max(45, Math.min(180, Math.round(Number(q.length) || 60)));
-  const s = newSeries(typed || o.idea.split(/\s+/).slice(0, 5).join(" "), o.episodes, length, String(q.aspect ?? ""));
+  const kind = findKind(q.kind);
+  const length = Math.max(kind.range[0], Math.min(kind.range[1], Math.round(Number(q.length) || kind.length)));
+  const s = newSeries(typed || o.idea.split(/\s+/).slice(0, 5).join(" "), o.episodes, length, String(q.aspect ?? "") || kind.aspect, kind.id);
   const writing = String(q.writing || s.providers.writing);
   if (writing === "mock") throw new Error("Pick Claude Code or Codex as the writer: the practice writer cannot invent a story.");
   W.saveSeries({ ...s, brief: o.idea, providers: { ...s.providers, writing, video: o.video === "none" || o.video === "paste" ? s.providers.video : o.video } });
@@ -163,7 +165,7 @@ async function write(id: string, o: AutopilotOptions, nameIt: boolean) {
     return finish(id, "Done. The clips are placeholders: pick a video tool to film for real.");
   }
   if (o.video === "none") return finish(id, "Done. Every episode is written.");
-  if (o.video === "paste") return finish(id, "Written. Open Prompts, copy each prompt into Meta AI or Gemini, and add the clips back.");
+  if (o.video === "paste") return finish(id, "Written. Open Prompts, copy each prompt into Meta Muse, Higgsfield or ChatGPT, and add the clips under Film the shots.");
   await quote(id, o);
 }
 
@@ -184,7 +186,7 @@ async function batch(id: string, n: number, scope: "refs" | "board" | "shots") {
     check(id);
     const only = all.slice(i, i + cap);
     const est = await P.estimate(id, n, scope, only);
-    if (est.paid) throw new Error("The image tool spends credits, so it does not run by itself. Pick Codex for images, or draw them from Character Sets and Storyboard.");
+    if (est.paid) throw new Error("The image tool spends credits, so it does not run by itself. Pick Codex for images, or draw them from Character Set, Location Set and Storyboard.");
     const r = await P.generate(id, n, scope, est.token, only);
     r.results.filter((x) => !x.ok).forEach((x) => note(id, `${x.target}: ${x.error}`));
   }
@@ -244,6 +246,6 @@ export function film(id: string, count: number, credits: number) {
       } else failed = 0;
     }
     for (const n of new Set(chosen.map((s) => s.episode))) await cut(id, n);
-    finish(id, `Filmed ${plural(chosen.length, "shot")}. Watch the rough cut under Export.`);
+    finish(id, `Filmed ${plural(chosen.length, "shot")}. Watch the rough cut under Edit and publish.`);
   });
 }

@@ -4,13 +4,17 @@
 //   2. a deterministic draft, used by the mock writer and as a fallback, so the pipeline runs with no key.
 // Whatever the writer returns goes through the same rule checks before it is saved.
 import { LINE_WORD_LIMIT, MAX_SHOT_SEC, forceEditorForText, shotCountRange, wordLimit } from "./rules";
+import { type Kind, isDrama, kindOf, scriptTitle } from "./kinds";
 import type { ArcEpisode, Beat, Coverage, Script, ScriptLine, Series, Shot } from "./types";
 
-export const WRITER_SYSTEM =
-  "You are the staff writer on a micro drama series made with AI video tools. " +
+const an = (noun: string) => `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
+export const writerSystem = (series: Series) =>
+  `You are the staff writer on ${isDrama(series) ? "a micro drama series" : an(kindOf(series).noun)} made with AI video tools. ` +
   "You write tight, concrete, filmable material: pictures first, few words, one idea per line. " +
   "Every person, shop and brand is fictional. Reply with JSON only, no prose and no code fence.";
 
+/** What a brief says about a project that is not a micro drama. */
+const kindLine = (kind: Kind) => (kind.parts ? `KIND: this is ${an(kind.noun)}, not a drama series. ${kind.about} The five parts mean: ${kind.parts}. Where a rule below says cliffhanger, write that closing message.` : "");
 const round = (n: number) => Math.round(n);
 /** A character's first name for draft text, or a plain stand-in while the bible is still empty. */
 const shortName = (series: Series, role: string, fallback: string) => series.characters.find((c) => c.role === role)?.name.trim().split(" ")[0] || fallback;
@@ -20,14 +24,19 @@ export function arcBrief(series: Series, count: number, context: string, keep: A
   return [
     context,
     "",
+    kindLine(kindOf(series)),
     `TASK: plan the season arc for ${count} episodes of ${series.format.episode_length_sec} seconds each.`,
     keep.length ? `Keep episodes 1 to ${keep.length} exactly as given below and continue from there:\n${JSON.stringify(keep)}` : "",
     "RULES:",
     "- Each episode has a title, a hook (the first image, on screen by second 3), a turn (new information that changes what the lead wants) and a cliffhanger.",
-    "- stakes is a whole number 1 to 5 and never falls from one episode to the next. The last episode reaches the highest stakes.",
-    "- Every cliffhanger is new. None is a fake-out: no dream, prank, joke or 'it was nothing'.",
-    "- Every episode ends on an open_question that ends with a question mark.",
-    `- The last episode pays off the series question: "${series.series_question}". Put how in its payoff field; other episodes have payoff "".`,
+    ...(isDrama(series)
+      ? [
+          "- stakes is a whole number 1 to 5 and never falls from one episode to the next. The last episode reaches the highest stakes.",
+          "- Every cliffhanger is new. None is a fake-out: no dream, prank, joke or 'it was nothing'.",
+          "- Every episode ends on an open_question that ends with a question mark.",
+          `- The last episode pays off the series question: "${series.series_question}". Put how in its payoff field; other episodes have payoff "".`,
+        ]
+      : ['- stakes is 1 for every video. open_question is the question the video answers for the viewer. payoff is "".']),
     "- Use only the characters and locations in the bible. Nothing may contradict the story so far.",
     `OUTPUT: {"episodes":[{"n":1,"title":"","hook":"","turn":"","cliffhanger":"","stakes":1,"open_question":"","payoff":""}]} with exactly ${count} rows.`,
   ]
@@ -67,17 +76,17 @@ export function draftArc(series: Series, count: number, keep: ArcEpisode[] = [])
     const last = n === count;
     out.push({
       n,
-      title: last ? "The Answer" : `Episode ${n}`,
-      hook: fill(`DRAFT: a close image that shows ${lead} ${fill(move)} (episode ${n})`),
-      turn: fill(`DRAFT: ${lead} ${move}; ${twist} (episode ${n})`),
-      cliffhanger: last ? fill(`DRAFT: the series question is answered, and one new door opens for ${lead} (episode ${n})`) : fill(`DRAFT: ${twist}, seen for the first time in episode ${n}`),
+      title: !isDrama(series) ? (count === 1 ? series.title : `Video ${n}`) : last ? "The Answer" : `Episode ${n}`,
+      hook: !isDrama(series) ? "DRAFT: the first image, the one that stops the viewer" : fill(`DRAFT: a close image that shows ${lead} ${fill(move)} (episode ${n})`),
+      turn: !isDrama(series) ? "DRAFT: the answer or the main idea, shown in one action" : fill(`DRAFT: ${lead} ${move}; ${twist} (episode ${n})`),
+      cliffhanger: !isDrama(series) ? "DRAFT: the closing message, said in one line" : last ? fill(`DRAFT: the series question is answered, and one new door opens for ${lead} (episode ${n})`) : fill(`DRAFT: ${twist}, seen for the first time in episode ${n}`),
       stakes,
-      open_question: last ? "What happens next season?" : fill(`What will ${lead} do now that ${twist}?`),
-      payoff: last ? `DRAFT: answers "${series.series_question}"` : "",
+      open_question: !isDrama(series) ? "What should the viewer do or remember?" : last ? "What happens next season?" : fill(`What will ${lead} do now that ${twist}?`),
+      payoff: last && isDrama(series) ? `DRAFT: answers "${series.series_question}"` : "",
       status: "planned",
     });
   }
-  if (out.length) out[out.length - 1].payoff ||= `DRAFT: answers "${series.series_question}"`;
+  if (out.length && isDrama(series)) out[out.length - 1].payoff ||= `DRAFT: answers "${series.series_question}"`;
   return out;
 }
 
@@ -86,7 +95,7 @@ export function beatsBrief(series: Series, arc: ArcEpisode, context: string): st
   const L = series.format.episode_length_sec;
   return [
     context,
-    "",
+    ...(kindLine(kindOf(series)) ? ["", kindLine(kindOf(series))] : [""]),
     `TASK: write the beat sheet for Episode ${arc.n}, "${arc.title}" (${L} seconds).`,
     `ARC ROW: hook = ${arc.hook} | turn = ${arc.turn} | cliffhanger = ${arc.cliffhanger} | open question = ${arc.open_question}`,
     "RULES:",
@@ -104,6 +113,14 @@ export function draftBeats(series: Series, arc: ArcEpisode): Beat[] {
   const t2 = round(L * 0.57);
   const t3 = round(L * 0.87);
   const lead = shortName(series, "lead", "the lead");
+  if (!isDrama(series))
+    return [
+      { beat: "hook", start_sec: 0, end_sec: h, what_happens: arc.hook, purpose: "the image that stops the viewer" },
+      { beat: "setup", start_sec: h, end_sec: t1, what_happens: "DRAFT: the problem or the subject, seen in one place", purpose: "why this matters to the viewer" },
+      { beat: "turn", start_sec: t1, end_sec: t2, what_happens: arc.turn, purpose: "the main idea" },
+      { beat: "escalation", start_sec: t2, end_sec: t3, what_happens: "DRAFT: the proof, or the next step, seen up close", purpose: "why the viewer should believe it" },
+      { beat: "cliffhanger", start_sec: t3, end_sec: L, what_happens: arc.cliffhanger, purpose: "what to do or remember" },
+    ];
   return [
     { beat: "hook", start_sec: 0, end_sec: h, what_happens: arc.hook, purpose: "an image that asks a question" },
     { beat: "setup", start_sec: h, end_sec: t1, what_happens: `${lead} alone with the problem from the last episode`, purpose: "where we are and what is missing" },
@@ -118,14 +135,16 @@ export function scriptBrief(series: Series, arc: ArcEpisode, beats: Beat[], cont
   const L = series.format.episode_length_sec;
   return [
     context,
-    "",
+    ...(kindLine(kindOf(series)) ? ["", kindLine(kindOf(series))] : [""]),
     `TASK: write the script for Episode ${arc.n}, "${arc.title}".`,
     `BEATS: ${JSON.stringify(beats)}`,
     "RULES:",
-    `- At most ${wordLimit(L)} spoken words in total (VO and DIALOGUE). Aim for a third fewer.`,
+    `- At most ${wordLimit(L, kindOf(series))} spoken words in total (VO and DIALOGUE). Aim for a third fewer.`,
     `- Every line is ${LINE_WORD_LIMIT} words or fewer. Never say what the picture already shows. One job per line: plot or character.`,
     "- kind is VO, DIALOGUE, SFX or END CARD. time_sec is when the line starts. The first spoken line waits for the hook image.",
-    "- Finish with one END CARD line (speaker \"typed in the editor\") that names the next episode.",
+    isDrama(series)
+      ? "- Finish with one END CARD line (speaker \"typed in the editor\") that names the next episode."
+      : "- Finish with one END CARD line (speaker \"typed in the editor\") that carries the closing message in a few words.",
     "- Speakers are characters from the bible, in their own voice.",
     'OUTPUT: {"lines":[{"time_sec":3,"kind":"VO","speaker":"","text":""}]}',
   ].join("\n");
@@ -149,18 +168,18 @@ export function draftScript(series: Series, arc: ArcEpisode, beats: Beat[]): Scr
     { time_sec: turn + 6, kind: "DIALOGUE", speaker: leadName, text: "Says who?" },
     { time_sec: esc + 4, kind: "VO", speaker: leadName, text: cut(`Then I knew. ${arc.open_question}`) },
     { time_sec: cliff + 2, kind: "SFX", speaker: "", text: "silence, then one hard sound" },
-    { time_sec: L - 2, kind: "END CARD", speaker: "typed in the editor", text: arc.n >= series.format.episode_count ? "THE END" : `EP ${arc.n + 1} · TOMORROW 8PM` },
+    { time_sec: L - 2, kind: "END CARD", speaker: "typed in the editor", text: !isDrama(series) ? "TYPE YOUR CLOSING MESSAGE" : arc.n >= series.format.episode_count ? "THE END" : `EP ${arc.n + 1} · TOMORROW 8PM` },
   ];
-  return { title: `${series.title.toUpperCase()} · EPISODE ${arc.n} · ${arc.title.toUpperCase()}`, lines };
+  return { title: scriptTitle(series, arc.n, arc.title), lines };
 }
 
 // ------------------------------------------------------------------ shot list
 export function shotsBrief(series: Series, arc: ArcEpisode, beats: Beat[], script: Script | null, context: string): string {
   const L = series.format.episode_length_sec;
-  const [lo, hi] = shotCountRange(L);
+  const [lo, hi] = shotCountRange(L, kindOf(series));
   return [
     context,
-    "",
+    ...(kindLine(kindOf(series)) ? ["", kindLine(kindOf(series))] : [""]),
     `TASK: write the shot list for Episode ${arc.n}, "${arc.title}".`,
     `BEATS: ${JSON.stringify(beats)}`,
     `SCRIPT: ${JSON.stringify(script?.lines ?? [])}`,
@@ -171,7 +190,7 @@ export function shotsBrief(series: Series, arc: ArcEpisode, beats: Beat[], scrip
     "- ONE character and ONE action per shot. Two people talking is two single shots. Never write 'then', 'and then' or ';' in an action.",
     "- coverage is one of: generate (the video model makes it), imply (sound or a reaction tells it), editor (built in the editor).",
     "- Anything with readable text is coverage = editor: notices, signs, phone screens, waveforms, title cards, the end card.",
-    "- At least one shot is imply or editor, and at least two thirds of the shots are generate: this is a filmed drama. Use editor for two shots at most.",
+    `- At least one shot is imply or editor, and at least two thirds of the shots are generate: this is a filmed ${isDrama(series) ? "drama" : kindOf(series).noun}. Use editor for two shots at most.`,
     "- Tell the story with faces, hands and objects. In a generate shot never mention lettering, a notice, a sign, a document's words or a screen: show the person's reaction to it instead.",
     "- framing is ECU, CU, MCU, MS, WS or insert.",
     "- character is the id of the one bible character in frame, or \"\".",

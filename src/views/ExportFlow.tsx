@@ -1,26 +1,29 @@
-// From storyboard to a published episode: Muse or ChatGPT makes the clips from a ZIP (no credits needed), LahLah Video joins and publishes them.
+// Production (stage "film"): the learner films each prompt in Muse, Higgsfield or ChatGPT and adds the clips.
+// Post-Production (stage "post"): LahLah Video joins, cuts, checks and publishes them.
 import { useEffect, useState } from "react";
 import { clipName, readClipName } from "../../shared/clipName";
 import { shapeOf } from "../../shared/frame";
+import { Unit } from "../../shared/kinds";
 import { chatgptMessage } from "../../shared/prompt";
+import { FILM_TOOLS, toolInfo } from "../../shared/tools";
 import type { Series } from "../../shared/types";
 import { api, type Ready } from "../api";
-import { copyText } from "../clipboard";
-import { Status, useAction } from "../ui";
+import { useTool } from "../tool";
+import { CopyButton, Status, ToolPick, savedAs, useAction } from "../ui";
 
 interface Picked {
   file: File;
   to: string; // "1-2" = episode 1, shot 2; "" = not matched yet
 }
-type Tool = "meta" | "chatgpt" | "other";
 const list = (notes: string[]) => (notes.length ? ` ${notes.join(" ")}` : "");
 
-export function ExportFlow({ series, n, onChanged, onGo }: { series: Series; n: number; onChanged: () => void; onGo: (tab: "storyboard" | "characters" | "scripts") => void }) {
+export function ExportFlow({ stage, series, n, onChanged, onGo }: { stage: "film" | "post"; series: Series; n: number; onChanged: () => void; onGo: (tab: "characters" | "locations" | "prompts" | "check" | "film") => void }) {
   const id = series.id;
   const [all, setAll] = useState(false);
   const [ready, setReady] = useState<Ready | null>(null);
-  const [tool, setTool] = useState<Tool>("meta"); // where the clips are filmed; it is written in the results and the AI label note
-  const [saved, setSaved] = useState("");
+  const [toolId, setTool] = useTool(); // where the clips are filmed; it is written in the results and the AI label note
+  const tool = toolInfo(toolId);
+  const [other, setOther] = useState(false); // the clips came from somewhere else
   const [picked, setPicked] = useState<Picked[]>([]);
   const [replaces, setReplaces] = useState("");
   const a = useAction();
@@ -29,7 +32,6 @@ export function ExportFlow({ series, n, onChanged, onGo }: { series: Series; n: 
     load().catch((e: Error) => a.setError(e.message)); // quietly: a refresh must not wipe the last message
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, series]);
-  useEffect(() => setSaved(""), [n, all, tool]);
 
   const eps = (ready?.episodes ?? []).filter((e) => all || e.n === n);
   const chosen = eps.map((e) => e.n);
@@ -38,11 +40,19 @@ export function ExportFlow({ series, n, onChanged, onGo }: { series: Series; n: 
   const unwritten = eps.filter((e) => e.missing.length);
   const written = eps.length > 0 && !unwritten.length;
   const pictures = ready?.pictures ?? { have: 0, of: 0 };
-  const which = all ? "the whole series" : `episode ${n}`;
+  const unit = Unit(series).toLowerCase();
+  const which = all ? "the whole series" : `${unit} ${n}`;
   const busy = !!a.busy || !ready;
 
-  const zip = () => a.run("Making the ZIP", async () => { const r = await api.museZip(id, chosen); setSaved(r.file); return `${r.clips} clips to make.${list(r.notes)}`; });
-  const everything = () => a.run("Making the ZIP", async () => { const r = await api.everythingZip(id); setSaved(r.file); return `${r.files} files, ${Math.max(1, Math.round(r.bytes / 1e6))} MB.${list(r.notes)}`; });
+  const zip = () =>
+    a.run("Making the ZIP", async () => {
+      if (toolId === "chatgpt") {
+        const r = await api.everythingZip(id);
+        return `${savedAs(r.file)} ${r.files} files, ${Math.max(1, Math.round(r.bytes / 1e6))} MB.${list(r.notes)}`;
+      }
+      const r = await api.toolZip(id, chosen, toolId);
+      return `${savedAs(r.file)} ${r.clips} clips to make.${list(r.notes)}`;
+    });
   const pick = (files: File[]) =>
     setPicked(files.map((file) => {
       const m = readClipName(file.name);
@@ -55,7 +65,7 @@ export function ExportFlow({ series, n, onChanged, onGo }: { series: Series; n: 
       try {
         for (const p of todo) {
           const [ep, shot] = p.to.split("-").map(Number);
-          await api.addClip(id, ep, shot, tool, p.file);
+          await api.addClip(id, ep, shot, other ? "other" : toolId, p.file);
           setPicked((x) => x.filter((y) => y !== p));
         }
       } finally {
@@ -78,138 +88,132 @@ export function ExportFlow({ series, n, onChanged, onGo }: { series: Series; n: 
     <div className="view">
       <header className="view-head">
         <div>
-          <h2>Make the video</h2>
-          <p className="muted">LahLah Drama writes it, Meta Muse or ChatGPT helps you film it, LahLah Video edits and publishes it. Shape: {shapeOf(series.format.aspect_ratio).label}.</p>
+          <h2>{stage === "film" ? "Film the shots" : "Edit and publish"}</h2>
+          <p className="muted">{stage === "film" ? "Turn each prompt into one clip in the video tool you have, then bring the clips back here." : "LahLah Video joins the clips, cuts them, adds sound and captions, checks the quality and exports the finished video."} Shape: {shapeOf(series.format.aspect_ratio).label}.</p>
         </div>
         <div className="seg" role="group" aria-label="What to make">
-          <button className={all ? "" : "on"} aria-pressed={!all} onClick={() => setAll(false)}>Episode {n}</button>
+          <button className={all ? "" : "on"} aria-pressed={!all} onClick={() => setAll(false)}>{Unit(series)} {n}</button>
           <button className={all ? "on" : ""} aria-pressed={all} onClick={() => setAll(true)}>Whole series</button>
         </div>
       </header>
       <section className="card">
         <Status a={a} />
         <ol className="flow">
-          <li className={written && pictures.have === pictures.of && frames.have === frames.of ? "done" : ""}>
-            <span className="n">1</span>
-            <div>
-              <h3>Check the storyboard and pictures</h3>
-              <p className="muted">
-                {unwritten.length ? `Still to write: ${unwritten.map((e) => `episode ${e.n} (${e.missing.join(", ")})`).join("; ")}.` : "Scenes, shots, script and prompts are written."} {pictures.have} of {pictures.of} character sheets and places drawn, {frames.have} of {frames.of} storyboard frames.
-              </p>
-            </div>
-            <div className="actions">
-              <button className="ghost small" onClick={() => onGo("characters")}>Character Sets</button>
-              <button className="ghost small" onClick={() => onGo("storyboard")}>Storyboard</button>
-            </div>
-          </li>
-          <li className={clips.of > 0 && clips.have === clips.of ? "done" : ""}>
-            <span className="n">2</span>
-            <div>
-              <h3>Film the shots</h3>
-              <p className="muted">You do not need Higgsfield credits. Choose the app you have.</p>
-            </div>
-            <div className="actions">
-              <div className="seg" role="group" aria-label="Where to film">
-                <button className={tool === "chatgpt" ? "" : "on"} aria-pressed={tool !== "chatgpt"} onClick={() => setTool("meta")}>Meta Muse</button>
-                <button className={tool === "chatgpt" ? "on" : ""} aria-pressed={tool === "chatgpt"} onClick={() => setTool("chatgpt")}>ChatGPT</button>
-              </div>
-            </div>
-            <div className="more">
-              {tool === "chatgpt" ? (
-                <ol className="how">
-                  <li>Save the ZIP. It goes to your Downloads folder with the whole series: story, scripts, prompts and pictures.</li>
-                  <li>Open ChatGPT, choose GPT-6.3 Astra, start a new chat and attach the ZIP.</li>
-                  <li>Copy the message, paste it in and send it.</li>
-                  <li>Save each clip under the name in the brief, such as {clipName(n, 1)}.mp4.</li>
-                </ol>
-              ) : (
-                <ol className="how">
-                  <li>Save the ZIP. It goes to your Downloads folder with the storyboard, the pictures and one prompt per clip. Unzip it.</li>
-                  <li>Open Muse. For each clip in prompts.txt, attach the pictures it names and paste the prompt.</li>
-                  <li>Save each clip under the name in its prompt, such as {clipName(n, 1)}.mp4.</li>
-                </ol>
-              )}
-              <p className="muted">
-                {tool === "chatgpt"
-                  ? "ChatGPT can make clips only if your account has a video app connected. If not, it checks the story and improves the prompts, and you film them in Muse."
-                  : "Muse limits how many clips you can make. Try one first."}
-              </p>
-              <div className="actions">
-                {tool === "chatgpt" ? (
-                  <>
-                    <button className="primary" disabled={busy} onClick={everything}>Save the ChatGPT ZIP</button>
-                    <button className="ghost" disabled={busy} onClick={() => a.run("", async () => (copyText(chatgptMessage(n)), "Message copied. Paste it in ChatGPT."))}>Copy the message</button>
-                    <button className="ghost" disabled={busy} onClick={() => a.run("", async () => void (await api.openSite("chatgpt")))}>Open ChatGPT</button>
-                  </>
-                ) : (
-                  <>
-                    <button className="primary" disabled={busy || eps.length === unwritten.length} onClick={zip}>Save the Muse ZIP</button>
-                    <button className="ghost" disabled={busy} onClick={() => a.run("", async () => void (await api.openSite("meta")))}>Open Muse</button>
-                  </>
-                )}
-              </div>
-            </div>
-            {saved && <p className="more file note">Saved: {saved}</p>}
-          </li>
-          <li className={clips.of > 0 && clips.have === clips.of ? "done" : ""}>
-            <span className="n">3</span>
-            <div>
-              <h3>Add the finished clips</h3>
-              <p className="muted">{clips.have} of {clips.of} clips are in for {which}. Choose them all at once: the file name says which shot each one is.</p>
-            </div>
-            <div className="actions">
-              <label className={`ghost button${busy ? " off" : ""}`}>
-                Choose clips
-                <input type="file" multiple accept="video/mp4,video/quicktime,video/webm" hidden disabled={busy} onChange={(e) => { pick([...(e.target.files ?? [])]); e.target.value = ""; }} />
-              </label>
-            </div>
-            {picked.length > 0 && (
-              <div className="more">
-                {picked.map((p, i) => (
-                  <div className="match" key={`${p.file.name}-${i}`}>
-                    <span title={p.file.name}>{p.file.name}</span>
-                    <select aria-label={`Shot for ${p.file.name}`} value={p.to} onChange={(e) => setPicked(picked.map((x, j) => (j === i ? { ...x, to: e.target.value } : x)))}>
-                      <option value="">Which shot is this?</option>
-                      {ready?.episodes.map((ep) => (
-                        <optgroup key={ep.n} label={`Episode ${ep.n}: ${ep.title}`}>
-                          {ep.film.map((f) => <option key={f.shot} value={`${ep.n}-${f.shot}`}>{f.label}</option>)}
-                        </optgroup>
-                      ))}
-                    </select>
-                    <button className="icon" aria-label={`Leave out ${p.file.name}`} onClick={() => setPicked(picked.filter((_, j) => j !== i))}>×</button>
-                  </div>
-                ))}
-                <label className="made">
-                  Made with
-                  <select value={tool} onChange={(e) => setTool(e.target.value as Tool)}>
-                    <option value="meta">Meta Muse</option>
-                    <option value="chatgpt">ChatGPT</option>
-                    <option value="other">Another tool</option>
-                  </select>
-                </label>
-                <div className="actions">
-                  <button className="primary" disabled={busy || !picked.some((p) => p.to)} onClick={add}>Add {picked.filter((p) => p.to).length || ""} clip{picked.filter((p) => p.to).length === 1 ? "" : "s"}</button>
+          {stage === "film" && (
+            <>
+              <li className={written && pictures.have === pictures.of && frames.have === frames.of ? "done" : ""}>
+                <span className="n">1</span>
+                <div>
+                  <h3>Check the pictures</h3>
+                  <p className="muted">
+                    {unwritten.length ? `Still to write: ${unwritten.map((e) => `${unit} ${e.n} (${e.missing.join(", ")})`).join("; ")}. ` : ""}{pictures.have} of {pictures.of} characters and places have a picture, {frames.have} of {frames.of} storyboard frames are drawn.
+                  </p>
                 </div>
-              </div>
-            )}
-          </li>
-          <li>
-            <span className="n">4</span>
-            <div>
-              <h3>Edit in LahLah Video</h3>
-              <p className="muted">Clips, captions and typed cards arrive in order. A shot with no clip yet shows its storyboard frame, so you can check the timing first.</p>
-            </div>
-            <div className="actions">
-              <button className="primary" disabled={busy || !eps.some((e) => e.film.length)} onClick={() => open(false)}>Open {which} in LahLah Video</button>
-            </div>
-          </li>
-          <li>
-            <span className="n">5</span>
-            <div>
-              <h3>Publish to YouTube, TikTok or Instagram</h3>
-              <p className="muted">Share from LahLah Video when the edit is done. Switch on each platform's AI label.</p>
-            </div>
-          </li>
+                <div className="actions">
+                  <button className="ghost small" onClick={() => onGo("characters")}>Character Set</button>
+                  <button className="ghost small" onClick={() => onGo("locations")}>Location Set</button>
+                  <button className="ghost small" onClick={() => onGo("check")}>Pre-Production check</button>
+                </div>
+              </li>
+              <li className={clips.of > 0 && clips.have === clips.of ? "done" : ""}>
+                <span className="n">2</span>
+                <div>
+                  <h3>Film one clip per shot</h3>
+                  <p className="muted">All three tools get the same prompts and pictures. Choose the one you have.</p>
+                </div>
+                <ToolPick value={toolId} onChange={setTool} />
+                <div className="more">
+                  <ol className="how">
+                    <li>Press Download everything for {tool.short}. The ZIP has the prompts, the character set, the location set and the storyboard.{toolId !== "chatgpt" && " Unzip it."}</li>
+                    {toolId === "chatgpt" ? (
+                      <li>Open ChatGPT, start a new chat, attach the ZIP, then paste the message. Or copy one prompt at a time from Prompts.</li>
+                    ) : (
+                      <li>Open {tool.short}. For each shot: {tool.how[0].toLowerCase()}{tool.how.slice(1)}</li>
+                    )}
+                    <li>Save each clip under the name beside its prompt, such as {clipName(n, 1)}.mp4.</li>
+                  </ol>
+                  <p className="muted">{tool.limit}</p>
+                  <div className="actions">
+                    <button className="primary" disabled={busy || eps.length === unwritten.length} onClick={zip}>Download everything for {tool.short}</button>
+                    <button className="ghost" disabled={busy} onClick={() => a.run("", async () => void (await api.openSite(toolId)))}>Open {tool.short}</button>
+                    {toolId === "chatgpt" && <CopyButton text={chatgptMessage(n, series)} label="Copy the message" />}
+                    <button className="linkish" onClick={() => onGo("prompts")}>Copy one prompt at a time</button>
+                  </div>
+                </div>
+              </li>
+              <li className={clips.of > 0 && clips.have === clips.of ? "done" : ""}>
+                <span className="n">3</span>
+                <div>
+                  <h3>Add the finished clips</h3>
+                  <p className="muted">{clips.have} of {clips.of} clips are in for {which}. Choose them all at once: the file name says which shot each one is.</p>
+                </div>
+                <div className="actions">
+                  <label className={`ghost button${busy ? " off" : ""}`}>
+                    Choose clips
+                    <input type="file" multiple accept="video/mp4,video/quicktime,video/webm" hidden disabled={busy} onChange={(e) => { pick([...(e.target.files ?? [])]); e.target.value = ""; }} />
+                  </label>
+                </div>
+                {picked.length > 0 && (
+                  <div className="more">
+                    {picked.map((p, i) => (
+                      <div className="match" key={`${p.file.name}-${i}`}>
+                        <span title={p.file.name}>{p.file.name}</span>
+                        <select aria-label={`Shot for ${p.file.name}`} value={p.to} onChange={(e) => setPicked(picked.map((x, j) => (j === i ? { ...x, to: e.target.value } : x)))}>
+                          <option value="">Which shot is this?</option>
+                          {ready?.episodes.map((ep) => (
+                            <optgroup key={ep.n} label={`${Unit(series)} ${ep.n}: ${ep.title}`}>
+                              {ep.film.map((f) => <option key={f.shot} value={`${ep.n}-${f.shot}`}>{f.label}</option>)}
+                            </optgroup>
+                          ))}
+                        </select>
+                        <button className="icon" aria-label={`Leave out ${p.file.name}`} onClick={() => setPicked(picked.filter((_, j) => j !== i))}>×</button>
+                      </div>
+                    ))}
+                    <label className="made">
+                      Made with
+                      <select value={other ? "other" : toolId} onChange={(e) => { const t = FILM_TOOLS.find((x) => x.id === e.target.value); setOther(!t); if (t) setTool(t.id); }}>
+                        {FILM_TOOLS.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                        <option value="other">Another tool</option>
+                      </select>
+                    </label>
+                    <div className="actions">
+                      <button className="primary" disabled={busy || !picked.some((p) => p.to)} onClick={add}>Add {picked.filter((p) => p.to).length || ""} clip{picked.filter((p) => p.to).length === 1 ? "" : "s"}</button>
+                    </div>
+                  </div>
+                )}
+              </li>
+            </>
+          )}
+          {stage === "post" && (
+            <>
+              <li>
+                <span className="n">1</span>
+                <div>
+                  <h3>Open it in LahLah Video</h3>
+                  <p className="muted">{clips.have} of {clips.of} clips are in for {which}. Clips, captions and typed cards arrive in order. A shot with no clip yet shows its storyboard frame, so you can check the timing first.</p>
+                  <p className="muted">Does it not open? In LahLah Video, switch on Settings &gt; API &gt; Allow API control. Or press Build editor folder below, then choose File &gt; Open edit… in LahLah Video and pick lahlah-edit.json.</p>
+                </div>
+                <div className="actions">
+                  {clips.have < clips.of && <button className="ghost" onClick={() => onGo("film")}>Film the shots</button>}
+                  <button className="primary" disabled={busy || !eps.some((e) => e.film.length)} onClick={() => open(false)}>Open {which} in LahLah Video</button>
+                </div>
+              </li>
+              <li>
+                <span className="n">2</span>
+                <div>
+                  <h3>Join, cut, add sound and check</h3>
+                  <p className="muted">In LahLah Video, trim each clip to the edit list below, set the sound and captions, run the quality check, then export.</p>
+                </div>
+              </li>
+              <li>
+                <span className="n">3</span>
+                <div>
+                  <h3>Publish to YouTube, TikTok or Instagram</h3>
+                  <p className="muted">Share from LahLah Video when the edit is done. Switch on each platform's AI label.</p>
+                </div>
+              </li>
+            </>
+          )}
         </ol>
       </section>
       {replaces && (

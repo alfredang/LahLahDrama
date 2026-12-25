@@ -1,6 +1,7 @@
 // Briefs, readers and offline drafts for the studio steps: series bible from a premise, character
 // reference sets, storyboard panels and writer-polished video prompts.
 import { shapeOf } from "./frame";
+import { isDrama, kindOf } from "./kinds";
 import type { Character, PromptParts, ReferenceView, Series, Shot, ShotPrompt, StoryboardPanel } from "./types";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v)).trim();
@@ -12,15 +13,17 @@ const line = (v: unknown) => str(v).replace(/\s+/g, " ");
 // ------------------------------------------------------------------ series bible
 export function bibleBrief(series: Series, premise: string, nameIt = false): string {
   return [
-    `SERIES: ${series.title}. ${series.format.episode_count} episodes of ${series.format.episode_length_sec} seconds, ${shapeOf(series.format.aspect_ratio).words}.${series.genre ? ` GENRE: ${series.genre}.` : ""}`,
+    `${isDrama(series) ? "SERIES" : kindOf(series).label.toUpperCase()}: ${series.title}. ${series.format.episode_count} ${kindOf(series).unit}${series.format.episode_count === 1 ? "" : "s"} of ${series.format.episode_length_sec} seconds, ${shapeOf(series.format.aspect_ratio).words}.${series.genre ? ` GENRE: ${series.genre}.` : ""}`,
     `PREMISE: ${premise}`,
     "",
     `TASK: write the series bible.${nameIt ? " Give the series a short, original title of one to four words." : ""}`,
     "RULES:",
     "- genre is two to six words, e.g. workplace drama, hidden identity.",
-    "- logline.text is one sentence of 35 words or fewer: When [event], a [flawed lead] must [goal] before [deadline], or [what is lost].",
-    "- Exactly three characters with roles lead, opponent, ally. All fictional. Each has want, obstacle, flaw, look (age, background, hair, top, trousers or skirt, shoes: enough to draw them from head to foot), noun (woman or man), 3 to 4 short identity words (hair, clothing, one object), first_line (12 words or fewer), aliases, voice direction.",
-    "- Exactly two locations. description is the empty place with no people and no readable signs. lighting is one line. keywords are words a shot list would use for the place.",
+    isDrama(series)
+      ? "- logline.text is one sentence of 35 words or fewer: When [event], a [flawed lead] must [goal] before [deadline], or [what is lost]."
+      : `- This is ${/^[aeiou]/.test(kindOf(series).noun) ? "an" : "a"} ${kindOf(series).noun}, not a drama series. logline.text is one sentence of 35 words or fewer: who it is for, what it shows and what they should do or remember. event, lead, goal and loss are the situation, the viewer, the message and what the viewer misses without it. series_question is the question the video answers.`,
+    `- ${isDrama(series) ? "Exactly three characters with roles lead, opponent, ally" : "One to three characters, only the people the video needs. The presenter or main person has role lead, others ally or other"}. All fictional. Each has want, obstacle, flaw, look (age, background, hair, top, trousers or skirt, shoes: enough to draw them from head to foot), noun (woman or man), 3 to 4 short identity words (hair, clothing, one object), first_line (12 words or fewer), aliases, voice direction.`,
+    `- ${isDrama(series) ? "Exactly two" : "One or two"} locations. description is the empty place with no people and no readable signs. lighting is one line. keywords are words a shot list would use for the place.`,
     "- style.look is the picture style; style.avoid lists what the video model must not do.",
     'OUTPUT: {"title":"","genre":"","logline":{"text":"","event":"","lead":"","goal":"","loss":""},"series_question":"","characters":[{"role":"lead","name":"","want":"","obstacle":"","flaw":"","look":"","noun":"woman","identity":[""],"first_line":"","aliases":[""],"voice":""}],"locations":[{"name":"","description":"","lighting":"","keywords":[""]}],"style":{"look":"","avoid":""}}',
   ].join("\n");
@@ -117,7 +120,7 @@ export function readStoryboard(json: unknown, shots: Shot[]): StoryboardPanel[] 
 
 export function panelImagePrompt(series: Series, shot: Shot, panel: StoryboardPanel, hasRefs: boolean): string {
   return [
-    `Storyboard frame for a ${shapeOf(series.format.aspect_ratio).words} drama, shot ${shot.shot}: ${shot.subject.replace(/:\s*[A-Z0-9 .,'&·-]+$/, "")}; ${shot.action}.`,
+    `Storyboard frame for a ${shapeOf(series.format.aspect_ratio).words} ${kindOf(series).noun.replace("micro ", "")}, shot ${shot.shot}: ${shot.subject.replace(/:\s*[A-Z0-9 .,'&·-]+$/, "")}; ${shot.action}.`,
     `Composition: ${panel.composition}.`,
     `Camera: ${panel.camera}. Mood: ${panel.mood}.`,
     `Style: ${series.style.look}.`,
@@ -139,6 +142,7 @@ export function polishBrief(series: Series, prompts: ShotPrompt[], shots: Shot[]
     "RULES:",
     "- Rewrite only shot_type, action, lighting and audio. Each is one line.",
     "- One action per shot, concrete and filmable in the shot's duration. No readable text in frame.",
+    "- audio is the background sound only: never quote or describe what is said, because the app adds the script's own words.",
     "- Do not describe the character's face, hair or clothes: the app adds that.",
     'OUTPUT: {"prompts":[{"shot":1,"shot_type":"","action":"","lighting":"","audio":""}]}',
   ].join("\n");

@@ -1,5 +1,6 @@
 // Story and characters (the course's series bible): logline in four parts, format sheet, characters, locations and the look.
 import { useEffect, useState } from "react";
+import { Unit, kindOf } from "../../shared/kinds";
 import type { Character, FormatSheet, Location, Series } from "../../shared/types";
 import { slug } from "../../shared/types";
 import { api, type SeriesView } from "../api";
@@ -8,8 +9,8 @@ import { editing } from "../clipboard";
 import { Checks, Field, FilePick, ShapeSelect, Status, Text, useAction } from "../ui";
 
 const FORMAT_LABELS: [keyof FormatSheet, string, "n" | "t"][] = [
-  ["episode_length_sec", "Episode length (seconds, 45 to 180)", "n"],
-  ["episode_count", "Number of episodes (5 to 100)", "n"],
+  ["episode_length_sec", "Seconds each", "n"],
+  ["episode_count", "How many", "n"],
   ["hook_deadline_sec", "First striking image (hook) by second", "n"],
   ["release_cadence", "Which days and time you post", "t"],
   ["platforms", "Platforms", "t"],
@@ -57,7 +58,7 @@ export function BibleView({ view, onSaved }: { view: SeriesView; onSaved: (v: Se
       <header className="view-head">
         <div>
           <h2>Story and characters</h2>
-          <p className="muted">The facts every episode uses: the story, the people, the places and the look. The course calls this page the series bible.</p>
+          <p className="muted">The facts every {Unit(s).toLowerCase()} uses: the story, the people, the places and the look.{kindOf(s).id === "drama" && " The course calls this page the series bible."}</p>
         </div>
         <div className="actions">
           <FilePick label="Import series-bible.csv" accept=".csv,text/csv" onText={(t) => a.run("Importing", async () => (await api.importCsv(s.id, "bible", t), take(await api.series(s.id)), "Story and characters imported."))} />
@@ -119,7 +120,7 @@ export function BibleView({ view, onSaved }: { view: SeriesView; onSaved: (v: Se
           {s.characters.map((c, i) => (
             <div className="char" key={i}>
               <div className="char-top">
-                {c.reference_image ? <img className="face" src={api.file(s.id, c.reference_image)} alt={`Character sheet for ${c.name}`} /> : <div className="no-ref">No character sheet yet. Make one in an episode's Generate step.</div>}
+                {c.reference_image ? <img className="face" src={api.file(s.id, c.reference_image)} alt={`Character sheet for ${c.name}`} /> : <div className="no-ref">No character sheet yet. Make one under Character Set.</div>}
                 <div className="form">
                   <Field label="Name">
                     <Text value={c.name} onChange={(v) => upChar(i, { name: v })} />
@@ -234,7 +235,7 @@ export function BibleView({ view, onSaved }: { view: SeriesView; onSaved: (v: Se
         <h3>Format sheet</h3>
         <div className="form two">
           {FORMAT_LABELS.map(([k, label, t]) => (
-            <Field key={k} label={label}>
+            <Field key={k} label={k === "episode_length_sec" ? `${Unit(s)} length (seconds, ${kindOf(s).range.join(" to ")})` : k === "episode_count" ? `Number of ${Unit(s).toLowerCase()}s (${kindOf(s).id === "drama" ? 5 : 1} to 100)` : label}>
               {t === "n" ? (
                 <input type="number" value={s.format[k] as number} onChange={(e) => up({ format: { ...s.format, [k]: Number(e.target.value) } })} />
               ) : (

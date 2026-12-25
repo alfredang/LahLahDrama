@@ -2,6 +2,7 @@
 // "Create Micro Drama with AI" (TGS-2026066846) teaches with. Six-episode arc and the Episode 1
 // beat sheet, script and shot list are the course's reference answers.
 // Everything here is invented: the shop, the people and the numbers.
+import { findKind } from "../shared/kinds";
 import fs from "node:fs";
 import path from "node:path";
 import { emptyContinuity } from "../shared/continuity";
@@ -215,7 +216,9 @@ export function seedInterview(): boolean {
 }
 
 /** A blank series with the format rules already filled in, ready for your own story. */
-export function newSeries(title: string, episodes: number, lengthSec: number, aspect?: string): Series {
+export function newSeries(title: string, episodes: number, lengthSec: number, aspect?: string, kindId?: string): Series {
+  const kind = findKind(kindId);
+  const drama = kind.id === "drama";
   const shape = shapeOf(aspect);
   const base = sampleSeries();
   let id = slug(title);
@@ -224,14 +227,15 @@ export function newSeries(title: string, episodes: number, lengthSec: number, as
     ...base,
     id,
     title: title.trim(),
+    ...(!drama && { kind: kind.id }),
     client: "",
     genre: "",
     brief: "",
-    fictional_note: "Every person, shop and brand in this series is fictional.",
+    fictional_note: drama ? "Every person, shop and brand in this series is fictional." : "Made with AI video tools.",
     logline: { text: "", event: "", lead: "", goal: "", loss: "" },
     series_question: "",
-    format: { ...base.format, series_title: title.trim(), episode_count: episodes, episode_length_sec: lengthSec, release_cadence: "daily at 8.00 pm", aspect_ratio: shape.id, resolution: resolutionOf(shape), convention_i_keep: "every episode ends on an open question", convention_i_break: "" },
-    characters: (["lead", "opponent", "ally"] as const).map((role) => ({ id: role, role, name: "", want: "", obstacle: "", flaw: "", look: "", noun: "person", identity: [], first_line: "", aliases: [], reference_image: "", voice: { direction: "" } })),
+    format: { ...base.format, series_title: title.trim(), episode_count: episodes, episode_length_sec: lengthSec, release_cadence: drama ? "daily at 8.00 pm" : "", aspect_ratio: shape.id, resolution: resolutionOf(shape), convention_i_keep: drama ? "every episode ends on an open question" : "", convention_i_break: "" },
+    characters: (drama ? (["lead", "opponent", "ally"] as const) : (["lead"] as const)).map((role) => ({ id: role, role, name: "", want: "", obstacle: "", flaw: "", look: "", noun: "person", identity: [], first_line: "", aliases: [], reference_image: "", voice: { direction: "" } })),
     locations: [{ id: "main", name: "Main location", description: "", lighting: "", keywords: [], backplate: "" }],
     created: new Date().toISOString().slice(0, 10),
   };

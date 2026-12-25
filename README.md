@@ -2,16 +2,16 @@
 
 **Plan 100 episodes. Keep one face. Ship them one at a time.**
 
-LahLah Drama is a small app that runs on your own computer and takes a vertical micro drama from a one-sentence idea to clips ready to edit, episode after episode, without the lead changing her shirt in episode 37.
+LahLah Drama is a small app that runs on your own computer and takes a video project, first of all a vertical micro drama, from a one-sentence idea to clips ready to edit, episode after episode, without the lead changing her shirt in episode 37.
 
 It is the companion tool for the two-day course **Create Micro Drama with AI** (TGS-2026066846, Tertiary Infotech Academy). It checks your work against the course's rules, in plain words. See [Course words](#course-words) for the term behind each label.
 
-![The six tabs, the AI assistant and the character reference set of the lead in The Last Cup](screenshot.png)
+![The three stages on the left, and one prompt card per shot with the pictures to attach](screenshot.png)
 
 It opens with two sample series:
 
 - **The Kueh Heiress** for Ondeh Days (a fictional kueh shop in Joo Chiat): the plan for six episodes, and the Episode 1 outline, script and shot list from the course.
-- **The Last Cup**, a workplace drama about a job interview for a Sales Director. All six episodes are finished on paper: scenes, script, shots, storyboard and prompts, with the character sheets, places and storyboard frames already drawn. Take it straight to step 1 below.
+- **The Last Cup**, a workplace drama about a job interview for a Sales Director. All six episodes are finished on paper: scenes, script, shots, storyboard and prompts, with the character sheets, places and storyboard frames already drawn. Take it straight to Production.
 
 ## Download
 
@@ -32,44 +32,53 @@ The installers are not signed yet, so your computer asks once:
 
 Your series are kept in a folder called `LahLah Drama` in your home folder. The app works on its own with practice drafts and placeholder clips. For real writing and pictures, install [Claude Code](https://claude.com/claude-code) or [Codex](https://openai.com/codex/) and sign in.
 
-## From story to published video
+## Three stages
 
-**LahLah Drama → Meta Muse or ChatGPT → LahLah Video → YouTube, TikTok or Instagram.** You do not need Higgsfield credits. Press **Export** for the five steps, for one episode or the whole series.
+**LahLah Drama → Meta Muse, Higgsfield or ChatGPT → LahLah Video → YouTube, TikTok or Instagram.** The left panel follows the same order.
 
-![Make the video: check the pictures, film in Meta Muse or ChatGPT, add the clips, edit in LahLah Video, publish](screenshot-export.png)
+| Stage | Pages | What you leave with |
+|---|---|---|
+| **1 Pre-Production** | Episodes, Character Set, Location Set, Scripts, Shots, Storyboard, Prompts, Pre-Production check | One prompt per shot, and the pictures that go with it |
+| **2 Production** | Film the shots | One clip per shot, back in the app |
+| **3 Post-Production** | Edit and publish | The edit, open in LahLah Video |
 
-1. **Check the storyboard and pictures.** The page says what is still missing.
-2. **Film the shots.** Choose **Meta Muse** or **ChatGPT**; the steps for each are below.
-3. **Add the finished clips.** Save each clip under the name in its prompt (`ep01-shot-02.mp4`) and choose them all at once. A clip with another name asks you which shot it is.
-4. **Edit in LahLah Video.** One button opens the episode, or all episodes on one timeline, with captions and typed cards in place. A shot with no clip yet shows its storyboard frame. If LahLah Video holds unsaved work, you are asked before it is replaced.
-5. **Publish** from LahLah Video's own share menu, with each platform's AI label on.
+### 1 Pre-Production
 
-### No Higgsfield credits? Use Meta Muse or ChatGPT
+1. **Episodes** holds the story and characters, and the episode plan.
+2. **Character Set** has one picture per person (front, back and face). **Location Set** has one per place, with its lighting. Each shows its full prompt. No image tool? Press **Copy prompt**, make the picture anywhere, then press **Add a picture**.
+3. **Scripts**, **Shots** and **Storyboard** cover each episode.
+4. **Prompts** has one card per shot, in shot order: the whole prompt, the pictures to attach as Image 1 and Image 2, the length and the name to save the clip under. **Copy prompt** copies exactly what you see. The ZIPs and the PDF carry the same words.
+5. **Pre-Production check** shows on one screen what is ready and what is missing, with a link to fix each part. **Download the Pre-Production Pack (PDF)** puts the story, script, shot list, both picture sets and every prompt in one file.
 
-**Meta Muse** makes the clips.
+![Pre-Production check: six parts, each marked Pass or Not yet](screenshot-check.png)
 
-1. Press **Export**, choose **Meta Muse**, then **Save the Muse ZIP**. It goes to your Downloads folder with the storyboard, every picture and one prompt per clip.
-2. Unzip it and open `START-HERE.txt`.
-3. Press **Open Muse**. For each clip in `prompts.txt`, attach the pictures it names, paste the prompt and make the clip.
-4. Save each clip under the name in its prompt, then add them all in step 3 of the Export page.
+### 2 Production
 
-**ChatGPT** (GPT-6.3 Astra) reads the whole series.
+1. Open **Film the shots** and choose **Meta Muse**, **Higgsfield** or **ChatGPT**. You need only one.
+2. Press **Download everything for Muse** (the button names your tool). The ZIP goes to your Downloads folder with the prompts, the character set, the location set and the storyboard. Unzip it and open `START-HERE.txt`.
+3. For each shot, attach the pictures in order, Image 1 first, then paste the prompt.
+4. Save each clip under the name beside its prompt (`ep01-shot-02.mp4`), then add them all at once with **Choose clips**. A clip with another name asks you which shot it is.
 
-1. Press **Export**, choose **ChatGPT**, then **Save the ChatGPT ZIP**. It holds everything: story, scripts, prompts, pictures and any clips you have.
-2. Press **Open ChatGPT**, start a new chat and attach the ZIP.
-3. Press **Copy the message**, paste it in and send it.
-4. ChatGPT can make clips only if your account has a video app connected. If not, it checks the story and improves the prompts, and you film them in Muse.
+![Film the shots: choose the tool, download everything, add the finished clips](screenshot-film.png)
 
-Both are done by hand, because this app cannot sign in to them for you. The ZIPs were checked as files; they have not been run through a Muse or ChatGPT account. Both apps limit how much you can make, so try one clip first.
+**ChatGPT** gets the whole project in one ZIP, and a message to paste with it. It can make clips only if your account has a video app connected. If not, it checks the story and improves the prompts, and you film them in Muse or Higgsfield.
+
+All three are done by hand, because this app cannot sign in to them for you. The ZIPs were checked as files; they have not been run through a Muse, Higgsfield or ChatGPT account. Each tool limits or charges for clips, so try one first.
+
+### 3 Post-Production
+
+1. Open **Edit and publish** and press **Open episode 1 in LahLah Video**, or choose **Whole series** for one timeline. Captions and typed cards are in place. A shot with no clip yet shows its storyboard frame. If LahLah Video holds unsaved work, you are asked before it is replaced.
+2. Does it not open? In LahLah Video, switch on **Settings > API > Allow API control**. Or press **Build editor folder**, then choose **File > Open edit…** in LahLah Video and pick `lahlah-edit.json`.
+3. Cut, add sound, check and export in LahLah Video, then **publish** from its share menu with each platform's AI label on.
 
 ## What you can do
 
 - **Generate a series from one idea.** Press **Generate series**, type a rough storyline and choose how many episodes. The app writes the characters, episodes, scenes, scripts, shots, storyboard and prompts, then makes the video. You can stop and resume it.
-- **Work in six tabs**: Episodes, Storyboard, Character Sets, Scripts, Shots, Prompts.
+- **Make other videos too.** Press **New project** and answer **What are you making?** Micro drama series (the default), Advert, Explainer or training video, Short film, or Social video. The other four start with their own length and shape, and drop the rules that only fit a series.
 - **Ask Claude Code or Codex** in the left panel to change anything in the series. Undo takes the last change back.
 - **Choose the shape.** Vertical 9:16 is the default. Landscape 16:9, square 1:1 and portrait 4:5 are there when you make a series, and under **Story and characters** later. Prompts, frames, clips and the edit all follow it.
 - **Keep one face per person.** Each character has one sheet: front, back and face, side by side on plain grey, next to the name and the look.
-- **Make the video your way**: Meta Muse with the ZIP above, Higgsfield (by its CLI or its MCP server), or copy one prompt into Muse or Gemini and add the finished clip back to its shot.
+- **Film from inside the app** if you have Higgsfield credits: by its CLI or its MCP server, with the cost shown first.
 
 ![Generate a series: a rough storyline, the number of episodes, the writer, the shape and the video tool](screenshot-generate.png)
 
@@ -100,7 +109,7 @@ Open <http://localhost:4747>. The series live in `workspace/` beside `package.js
 | Command | What it does |
 |---|---|
 | `npm start` | Runs the app on `http://localhost:4747` (set `PORT` to change it). |
-| `npm test` | 89 tests: the validation rules, prompts, continuity, CSV formats, the mock pipeline, the ZIP packs and the LahLah Video hand-off. |
+| `npm test` | 105 tests: the validation rules, prompts, continuity, CSV formats, the mock pipeline, project kinds, added pictures, the ZIP packs, the PDF and the LahLah Video hand-off. |
 | `npm run demo` | Runs the whole mock pipeline for Episode 1 of the sample in the terminal. `npm run demo 2` does Episode 2. |
 | `npm run build` then `npm run serve` | Builds the browser app once and serves it without the live-reload layer. |
 | `npm run typecheck` | TypeScript check. |
@@ -109,18 +118,18 @@ Optional: [ffmpeg](https://ffmpeg.org) on your PATH. With it, mock clips and `ro
 
 ## The pipeline
 
-One series, many episodes. Each episode goes through six steps, and every step is checked against the course rules as you type.
+One series, many episodes. Every step is checked against the course rules as you type.
 
 | Step | What you get | The rules it checks |
 |---|---|---|
 | **Story and characters** | The story in one sentence, characters (what they want, what stops them, their weakness, their look), places with a background picture, episode settings | 35 words at most for the story, three characters, one of four shapes with the matching resolution, 45 to 180 seconds, 5 to 100 episodes |
 | **Episode plan** | One row per episode: title, first image, surprise, ending, tension 1 to 5, question left open | Tension never drops. No repeated ending. No fake-out (dream, prank, joke). Every episode ends on a question. The last episode answers the series question |
-| **1 Outline** | The episode in five timed parts | First striking image by second 3, no gaps, the surprise in the first half |
-| **2 Script** | Timed lines: voice-over, dialogue, sound effects, end card | 90 spoken words per 60 seconds, 12 words a line |
-| **3 Shots** | The shot list, and how each shot is made: film with AI, suggest it, or make it in the editor | One character and one action per shot, 10 seconds at most, words on screen always made in the editor |
-| **4 Prompts** | A five-part prompt for each shot filmed with AI: SHOT TYPE / SUBJECT / ACTION / LIGHTING / STYLE, plus AUDIO and AVOID | The character's fixed look words go in word for word, and the character and place pictures are attached, every time |
-| **5 Make and check** | Character and place pictures, clips, voice lines, and a list of results | You see the cost and confirm first. Every result is checked against the script. One change per version. One accepted version per shot. An AI label note |
-| **6 Edit list** | The order of the shots and a folder for your video editor | Every cut has a reason, one matching fix noted (hair, clothes, props), captions kept in the clear area, an MP4 in the shape of the series |
+| **Outline** | The episode in five timed parts | First striking image by second 3, no gaps, the surprise in the first half |
+| **Script** | Timed lines: voice-over, dialogue, sound effects, end card | 90 spoken words per 60 seconds, 12 words a line |
+| **Shots** | The shot list, and how each shot is made: film with AI, suggest it, or make it in the editor | One character and one action per shot, 10 seconds at most, words on screen always made in the editor |
+| **Prompts** | A five-part prompt for each shot filmed with AI: SHOT TYPE / SUBJECT / ACTION / LIGHTING / STYLE, plus REFERENCES, AUDIO and AVOID | The character's fixed look words go in word for word, and the character and place pictures are attached, every time |
+| **Check the clips** | Character and place pictures, clips, voice lines, and a list of results | You see the cost and confirm first. Every result is checked against the script. One change per version. One accepted version per shot. An AI label note |
+| **Edit list** | The order of the shots and a folder for your video editor | Every cut has a reason, one matching fix noted (hair, clothes, props), captions kept in the clear area, an MP4 in the shape of the series |
 
 ### Course words
 
@@ -201,7 +210,7 @@ Choose the tool for each step in **AI tools and spending limits**. Nothing is re
 | Image, video, voice | **Practice pictures and clips** | SVG stills, ffmpeg clips with the shot number and safe-zone bands, WAV tones | **Tested end to end** |
 | Image | **Codex** | The image tool built into `codex exec`. About a minute a picture, on your ChatGPT plan | **Run live**: every picture in The Last Cup |
 | Video | **Higgsfield MCP** | Claude Code calls `https://mcp.higgsfield.ai/mcp`. Connect it once in **AI tools and spending limits**. Quotes come from the Higgsfield CLI | **Run live** on the four filmed shots of The Kueh Heiress, Episode 1: 4 to 10 seconds at 480p, about 90 seconds each to make, 87 credits as quoted |
-| Video | **Meta Muse or Gemini, by hand** | The Muse ZIP, or **Copy and open** on a prompt, then add the finished clips | The app cannot see their cost or limits |
+| Video | **Meta Muse, Higgsfield or ChatGPT, by hand** | The ZIP, or **Copy prompt** on a card, then add the finished clips | The app cannot see their cost or limits |
 | Video | **Seedance 2.5 on Higgsfield** | Higgsfield CLI: `higgsfield generate create seedance_2_5 --prompt ... --aspect_ratio 9:16 --duration N --resolution 720p --mode omni_reference --image-references <sheet> <backplate> --wait --json` | Model id, params and cost quotes **checked** with read-only commands. **No job run**: see below |
 | Image | **Higgsfield image** | Higgsfield CLI, `gpt_image_2_6` by default | Model id and cost quote checked. **No job run** |
 | Voice | **Higgsfield voice** | Higgsfield CLI, `text2speech_v2`; needs a voice id per character from `higgsfield voices list` | **Unverified**: not run |
@@ -240,11 +249,13 @@ This is the same route LahLah Video uses: Higgsfield is reached with the learner
 
 ## What does not work yet
 
+- The Pre-Production Pack's font has Latin letters and Chinese. Other scripts show as a question mark, and the app says so.
+- A prompt can take two pictures: the person, then the place. A prop has no picture of its own; describe it in the shot, or show it in the place picture.
 - Only four paid shots have been made, one at a time through the Higgsfield MCP at 480p. 720p and a whole batch in one run are untried. The two APIs and the Higgsfield CLI adapters are built but untested on a live job.
 - The direct Seedance API is a stub.
 - The practice writer writes sample text, not a story. Its episode rows are marked `DRAFT:` and are there to be rewritten.
 - There is no in-app video editor. The rough cut is a preview; finish in LahLah Video or CapCut.
-- A clip that is shorter than its shot leaves the captions after it early. Ask Muse for the length in the prompt.
+- A clip that is shorter than its shot leaves the captions after it early. Each prompt asks for its length; check the clip you get.
 - Voice lines are one file per speaker per episode, not one per line.
 - Windows: each release is installed and started on a clean Windows machine before it is published. Writing with Claude Code or Codex, and the hand-off to LahLah Video, have not been tried on Windows.
 
@@ -258,6 +269,9 @@ shared/     pure logic used by the server, the browser and the tests
   prompt.ts       the five-part prompt builder and the one-change rule
   continuity.ts   story so far, facts, open questions, character states
   frame.ts        the four picture shapes
+  kinds.ts        micro drama, advert, explainer, short film, social video
+  tools.ts        Meta Muse, Higgsfield and ChatGPT: names and what to do in each
+  readiness.ts    the Pre-Production check
   scenes.ts       scenes, spoken lines and on-screen text, read from the shot list
   clipName.ts     ep01-shot-02.mp4, both ways
   courseCsv.ts    the course's CSV and script formats, both ways
@@ -265,7 +279,8 @@ server/     the local server (Node, no framework)
   autopilot.ts  agent.ts  studio.ts   the series generator, the AI panel, storyboard and character sets
   main.ts  api.ts  workspace.ts  pipeline.ts  exportPack.ts  env.ts  run.ts  cli.ts
   sample.ts  sampleInterview.ts       the two sample series (pictures in public/samples/)
-  musePack.ts  assetPack.ts  pack.ts  the Muse ZIP, the everything ZIP, and the ZIP writer
+  filmPack.ts  assetPack.ts  pack.ts  the Muse and Higgsfield ZIPs, the everything ZIP, and the ZIP writer
+  prePack.ts  pdf.ts                  the Pre-Production Pack, and the small PDF writer behind it
   lahlahVideo.ts                      opens an edit in LahLah Video on this computer
   providers/      one interface, one file per provider
 src/        the browser app (React + Vite)

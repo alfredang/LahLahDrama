@@ -37,7 +37,7 @@ export interface Character {
   obstacle: string;
   flaw: string;
   look: string; // the course's "look" cell, free text
-  noun: string; // "woman", "man": used in "the same woman as the reference image"
+  noun: string; // "woman", "man": used in "the woman in Image 1"
   identity: string[]; // the fixed identity words. Never reworded; injected into every prompt.
   first_line: string;
   aliases: string[]; // extra words that mean this character in a shot row, e.g. "silver watch"
@@ -78,6 +78,7 @@ export interface StepProviders {
 export interface Series {
   schema: "lahlah-drama/1";
   id: string; // folder name
+  kind?: "drama" | "advert" | "explainer" | "short-film" | "social"; // absent = a micro drama series
   title: string;
   client: string;
   genre?: string; // "workplace drama, hidden identity"
