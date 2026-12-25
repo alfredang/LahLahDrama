@@ -25,6 +25,8 @@ It opens with two sample series:
 | **Mac**, Intel | [LahLahDrama_x64.dmg](https://github.com/alfredang/LahLahDrama/releases/latest/download/LahLahDrama_x64.dmg) | Open it and drag LahLah Drama into Applications |
 | **Windows** 10 or 11 | [LahLahDrama_x64-setup.exe](https://github.com/alfredang/LahLahDrama/releases/latest/download/LahLahDrama_x64-setup.exe) | Run it |
 
+There is no iPhone, iPad or Android version. The app runs on a Mac or Windows PC, beside the writing tools it uses.
+
 The installers are not signed yet, so your computer asks once:
 
 - **Mac** (macOS 13 or newer): open the app, close the warning, then go to **System Settings > Privacy & Security** and press **Open Anyway**.
@@ -46,8 +48,14 @@ Your series are kept in a folder called `LahLah Drama` in your home folder. The 
 
 1. **Episodes** holds the story and characters, and the episode plan.
 2. **Character Set** has one picture per person (front, back and face). **Location Set** has one per place, with its lighting. Each shows its full prompt. No image tool? Press **Copy prompt**, make the picture anywhere, then press **Add a picture**. Extra views are optional: the same person or the same empty place from other sides, each with its own prompt. **Make every missing picture** writes the prompts that are missing, then draws the main pictures first and the extra views after them. You see the cost and confirm before each batch.
+
+   ![Location Set: one empty place, its lighting, and the prompt behind the picture](screenshot-location.png)
+
 3. **Scripts**, **Shots** and **Storyboard** cover each episode.
 4. **Prompts** has one card per shot, in shot order: the whole prompt, the pictures to attach as Image 1 and Image 2, the length and the name to save the clip under. **Copy prompt** copies exactly what you see. A shot you do not film gets a prompt for a still picture and the exact words to type over it. An end card needs no picture, only its words. The ZIPs and the PDF carry the same words.
+
+   ![Prompts: a shot you do not film has a prompt for a still picture, and the words to type over it](screenshot-still.png)
+
 5. **Pre-Production check** shows on one screen what is ready and what is missing, with a link to fix each part. **Download the Pre-Production Pack (PDF)** puts the story, script, shot list, both picture sets and every prompt in one file.
 
 ![Pre-Production check: six parts, each marked Pass or Not yet](screenshot-check.png)
