@@ -64,7 +64,7 @@ export function PromptsView({ series, n, writerLabel, onChanged, onGo }: { serie
               <header>
                 <h3>Shot {s.shot}</h3>
                 <span className="secs">{s.end_sec - s.start_sec} seconds</span>
-                <span><b>No prompt: make this in LahLah Video.</b> {s.coverage === "imply" ? "Suggest it with a sound or a reaction. " : ""}{s.subject}: {s.action}.{words ? ` Words on screen: ${words}` : ""}</span>
+                <span><b>No video prompt: make this in LahLah Video.</b> {s.coverage === "imply" ? "Suggest it with a sound or a reaction. " : ""}{s.subject}: {s.action}.{words ? ` Words on screen: ${words}` : ""}</span>
               </header>
               {still && (
                 <StillPart

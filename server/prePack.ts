@@ -265,7 +265,7 @@ export async function prePack(id: string, n: number): Promise<{ file: string; pa
     if (!f) {
       const still = stills.find((x) => x.shot === s);
       need(34 + (still?.text ? 40 + roomFor(still.text, still.attach) : 0));
-      para(`Shot ${s.shot}. No prompt: made in LahLah Video`, { face: "B", gap: 1 });
+      para(`Shot ${s.shot}. No video prompt: made in LahLah Video`, { face: "B", gap: 1 });
       para(`${s.subject}: ${s.action}.${onScreenText(ep.script, s) ? ` Words on screen: ${onScreenText(ep.script, s)}` : ""}`, { size: 9, colour: GREY, gap: still?.text ? 4 : 10 });
       if (still?.text) {
         para(`Prompt for a still picture. ${still.file}`, { size: 10, face: "B", gap: 1 });
