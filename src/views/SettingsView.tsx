@@ -1,5 +1,6 @@
 // Providers per step, the paid-generation switch and the per-run caps. No key is ever shown or stored here.
 import { useEffect, useState } from "react";
+import { version } from "../../package.json";
 import type { ProviderInfo, Series, Settings, StepProviders } from "../../shared/types";
 import { api, type AppState, type SeriesView } from "../api";
 import { Status, useAction } from "../ui";
@@ -107,6 +108,7 @@ export function SettingsView({ state, view, onSaved, onState }: { state: AppStat
       <section className="card">
         <h3>What this computer has</h3>
         <ul className="tools">
+          <li><b>LahLah Drama</b> version {version}</li>
           <li><b>Claude Code</b> {state.tools.claude ?? "not found"}</li>
           <li><b>Codex CLI</b> {state.tools.codex ?? "not found"}</li>
           <li><b>Higgsfield CLI</b> {state.tools.higgsfield ?? "not found"}</li>
