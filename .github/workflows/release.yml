@@ -46,7 +46,11 @@ jobs:
       - run: npm ci
       - run: npm test
       # The key signs the files that installed apps update to. They refuse anything signed with another key.
-      - run: npx tauri build --bundles ${{ matrix.bundle }} --config src-tauri/tauri.release.conf.json
+      # GitHub's Macs sometimes say "Resource busy" while the disk image is made, so try again.
+      - name: Build
+        run: |
+          build() { npx tauri build --bundles ${{ matrix.bundle }} --config src-tauri/tauri.release.conf.json; }
+          build || { sleep 20; build; } || { sleep 60; build; }
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
