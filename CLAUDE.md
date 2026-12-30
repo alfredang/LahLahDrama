@@ -73,7 +73,9 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
 
 ## Releases
 
-Push a tag `vX.Y.Z` (the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`). `.github/workflows/release.yml` builds two DMGs and a Windows installer, installs and starts each on a clean machine, then publishes them under fixed names that the README links to. Push to `release-test/<name>` to build and test without publishing. The `gh` token has no `workflow` scope: push workflow changes over SSH. The installers are not signed; LahLah Video's release workflow shows how to sign and notarise.
+Push a tag `vX.Y.Z` (the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`). `.github/workflows/release.yml` builds two DMGs and a Windows installer, installs and starts each on a clean machine, lets an older copy update itself to the new files, then publishes them under fixed names that the README links to. Push to `release-test/<name>` to build and test without publishing. The `gh` token has no `workflow` scope: push workflow changes over SSH. The installers are not signed; LahLah Video's release workflow shows how to sign and notarise.
+
+**Updates** (`src-tauri/src/updates.rs`, the same file as in LahLah Video; `src/updates.tsx`): the app reads `releases/latest/download/latest.json`, keeps the signed package in its cache folder and installs it on quit or with Restart to update. So every release marked latest must carry all files, which the release job does in one step. `scripts/test-update.mjs` proves an update for real (its first lines say how); `LAHLAH_UPDATE_NOW=1` acts like pressing the button. The signing key is a GitHub secret (`TAURI_SIGNING_PRIVATE_KEY`) and is kept outside this repository, in `~/.config/tertiary/updates/` on the release Mac (one key for the Mac apps, one for LahLah Video and LahLah Drama). Never commit or print them. Without the key, installed apps refuse every later update, so keep a backup. Checked for 0.3.0: button, quit and a changed package, on a Mac and on Windows.
 
 ## Gotchas
 

@@ -25,6 +25,8 @@ It opens with two sample series:
 | **Mac**, Intel | [LahLahDrama_x64.dmg](https://github.com/alfredang/LahLahDrama/releases/latest/download/LahLahDrama_x64.dmg) | Open it and drag LahLah Drama into Applications |
 | **Windows** 10 or 11 | [LahLahDrama_x64-setup.exe](https://github.com/alfredang/LahLahDrama/releases/latest/download/LahLahDrama_x64-setup.exe) | Run it |
 
+**Updates:** from version 0.3.0, LahLah Drama updates itself. A new version is put in place when you quit, or straight away with **Restart to update**. Your version is beside the name at the top and in **Settings**. Older versions do not have this, so install the newest one once from the links above.
+
 There is no iPhone, iPad or Android version. The app runs on a Mac or Windows PC, beside the writing tools it uses.
 
 The installers are not signed yet, so your computer asks once:
