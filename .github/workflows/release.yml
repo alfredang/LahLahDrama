@@ -2,7 +2,8 @@ name: Release
 
 # Push a tag like v0.1.0 to build the Mac .dmg files and the Windows .exe and publish them as a
 # GitHub Release. Every installer is installed and started on a clean machine first; if one fails,
-# nothing is published. Pushes to release-test/** branches, or a manual run, build and test only.
+# nothing is published. The same goes for updating: an older copy has to update itself to the new files.
+# Pushes to release-test/** branches, or a manual run, build and test only.
 on:
   push:
     tags: ["v*"]
@@ -19,8 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "macOS (Apple silicon)", platform: macos-latest, bundle: dmg, file: LahLahDrama_aarch64.dmg }
-          - { name: "macOS (Intel)", platform: macos-15-intel, bundle: dmg, file: LahLahDrama_x64.dmg }
+          - { name: "macOS (Apple silicon)", platform: macos-latest, bundle: "app,dmg", file: LahLahDrama_aarch64.dmg }
+          - { name: "macOS (Intel)", platform: macos-15-intel, bundle: "app,dmg", file: LahLahDrama_x64.dmg }
           - { name: "Windows", platform: windows-latest, bundle: nsis, file: LahLahDrama_x64-setup.exe }
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 45
@@ -44,11 +45,26 @@ jobs:
           workspaces: "./src-tauri -> target"
       - run: npm ci
       - run: npm test
-      - run: npx tauri build --bundles ${{ matrix.bundle }}
+      # The key signs the files that installed apps update to. They refuse anything signed with another key.
+      - run: npx tauri build --bundles ${{ matrix.bundle }} --config src-tauri/tauri.release.conf.json
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Give the installer a fixed name
         run: |
           mkdir -p installer
-          cp src-tauri/target/release/bundle/${{ matrix.bundle }}/*.${{ matrix.bundle == 'dmg' && 'dmg' || 'exe' }} "installer/${{ matrix.file }}"
+          cd src-tauri/target/release/bundle
+          out="$GITHUB_WORKSPACE/installer"; [ "$RUNNER_OS" = Windows ] && out=$(cygpath "$out")
+          file="${{ matrix.file }}"
+          if [ "$RUNNER_OS" = macOS ]; then
+            cp dmg/*.dmg "$out/$file"
+            cp macos/*.app.tar.gz "$out/${file%.dmg}.app.tar.gz"
+            cp macos/*.app.tar.gz.sig "$out/${file%.dmg}.app.tar.gz.sig"
+          else
+            cp nsis/*-setup.exe "$out/$file"
+            cp nsis/*-setup.exe.sig "$out/$file.sig"
+          fi
+          cd "$GITHUB_WORKSPACE"
           ls -la installer
 
       - name: Install it and start it (Mac)
@@ -100,10 +116,22 @@ jobs:
           "Window title: $($app.MainWindowTitle)"
           Get-ChildItem "$HOME\LahLah Drama"
 
+      - name: Let an older copy update itself to the new files
+        run: |
+          node scripts/test-update.mjs old-config > old.json
+          rm -rf src-tauri/target/release/bundle
+          npx tauri build --bundles ${{ runner.os == 'macOS' && 'app' || 'nsis' }} --config old.json
+          file="installer/${{ matrix.file }}"
+          if [ "$RUNNER_OS" = macOS ]; then
+            node scripts/test-update.mjs run src-tauri/target/release/bundle/macos/*.app "${file%.dmg}.app.tar.gz"
+          else
+            node scripts/test-update.mjs run src-tauri/target/release/bundle/nsis/*-setup.exe "$file"
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.file }}
-          path: installer/${{ matrix.file }}
+          path: installer/*
           if-no-files-found: error
 
   release:
@@ -114,6 +142,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: installers
@@ -121,12 +150,16 @@ jobs:
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          node scripts/latest-json.mjs installers "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
+          rm installers/*.sig # latest.json holds the signatures
           cat > notes.md <<'EOF'
           | Your computer | File |
           |---|---|
           | Mac, M1 or newer | `LahLahDrama_aarch64.dmg` |
           | Mac, Intel | `LahLahDrama_x64.dmg` |
           | Windows 10 or 11 | `LahLahDrama_x64-setup.exe` |
+
+          From v0.3.0 on, LahLah Drama updates itself. To get v0.3.0, download it once by hand.
 
           The installers are not signed yet, so your computer asks once before it opens the app. The README shows what to click.
           EOF

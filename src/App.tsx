@@ -10,6 +10,7 @@ import { AgentPanel } from "./AgentPanel";
 import { api, type AppState, type SeriesView } from "./api";
 import { Icon, type IconName } from "./icons";
 import { ShapeSelect, Status, useAction, writerName } from "./ui";
+import { RestartToUpdate, useUpdates } from "./updates";
 import { shapeOf } from "../shared/frame";
 import { BibleView } from "./views/BibleView";
 import { CheckView } from "./views/CheckView";
@@ -52,6 +53,7 @@ export function App() {
   const [premise, setPremise] = useState("");
   const [dark, setDark] = useState(() => (localStorage.getItem("theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark");
   const a = useAction();
+  const update = useUpdates();
 
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
@@ -158,7 +160,7 @@ export function App() {
       <header className="topbar">
         <div className="brand">
           <span className="mark" />
-          <span className="brand-name">LahLah Drama</span>
+          <span className="brand-name">LahLah Drama<small>Version {update.current}</small></span>
         </div>
         <select className="series-pick" aria-label="Series" value={id} onChange={(e) => go({ id: e.target.value, ep: 1 })}>
           {state.series.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
@@ -166,6 +168,7 @@ export function App() {
         <button className="btn primary" onClick={() => setGenerating(true)}><Icon name="spark" /> Generate series</button>
         <button className="btn ghost" onClick={() => setCreating(true)}>New project</button>
         <span className="spacer" />
+        <RestartToUpdate info={update} />
         <label className="pick">Writer
           <select value={series.providers.writing} onChange={(e) => setProvider("writing", e.target.value)}>
             {writers.map((p) => <option key={p.id} value={p.id} disabled={!p.available}>{writerName(p.id)}</option>)}

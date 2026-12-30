@@ -1,9 +1,9 @@
 // Providers per step, the paid-generation switch and the per-run caps. No key is ever shown or stored here.
 import { useEffect, useState } from "react";
-import { version } from "../../package.json";
 import type { ProviderInfo, Series, Settings, StepProviders } from "../../shared/types";
 import { api, type AppState, type SeriesView } from "../api";
 import { Status, useAction } from "../ui";
+import { UpdatesCard } from "../updates";
 
 const STEPS: [keyof StepProviders, ProviderInfo["kind"], string, string][] = [
   ["writing", "writing", "Writing", "Episode plan, outline, script and shots"],
@@ -105,10 +105,11 @@ export function SettingsView({ state, view, onSaved, onState }: { state: AppStat
         <p className="muted">Writing with Claude Code, Codex or an API key uses your own plan or key. Each writing step is one request.</p>
       </section>
 
+      <UpdatesCard />
+
       <section className="card">
         <h3>What this computer has</h3>
         <ul className="tools">
-          <li><b>LahLah Drama</b> version {version}</li>
           <li><b>Claude Code</b> {state.tools.claude ?? "not found"}</li>
           <li><b>Codex CLI</b> {state.tools.codex ?? "not found"}</li>
           <li><b>Higgsfield CLI</b> {state.tools.higgsfield ?? "not found"}</li>

@@ -2,12 +2,14 @@
 // compiled into one program) on a free port on this computer, and shows it in a window.
 #![cfg_attr(all(not(debug_assertions), target_os = "windows"), windows_subsystem = "windows")]
 
+mod updates;
+
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{webview::DownloadEvent, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{ipc::CapabilityBuilder, webview::DownloadEvent, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 struct Server(Mutex<Child>);
 
@@ -67,7 +69,16 @@ fn start_server(root: PathBuf, series: PathBuf, port: u16) -> std::io::Result<Ch
 
 fn main() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![
+            updates::update_state,
+            updates::update_check,
+            updates::update_download,
+            updates::update_install,
+            updates::update_set_auto
+        ])
         .setup(|app| {
+            updates::start(app.handle());
             let series = app.path().home_dir()?.join("LahLah Drama");
             std::fs::create_dir_all(&series)?;
             let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
@@ -83,6 +94,17 @@ fn main() {
             }
 
             let downloads = app.path().download_dir()?;
+            // The page may use the update commands and nothing else, and only from this server's own port.
+            app.add_capability(
+                CapabilityBuilder::new("updates")
+                    .window("main")
+                    .remote(format!("http://127.0.0.1:{port}/*"))
+                    .permission("allow-update-state")
+                    .permission("allow-update-check")
+                    .permission("allow-update-download")
+                    .permission("allow-update-install")
+                    .permission("allow-update-set-auto"),
+            )?;
             let url = format!("http://127.0.0.1:{port}/").parse()?;
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                 .title("LahLah Drama")
@@ -118,8 +140,10 @@ fn main() {
             if let Some(server) = app.try_state::<Server>() {
                 if let Ok(mut child) = server.0.lock() {
                     let _ = child.kill();
+                    let _ = child.wait(); // Windows cannot replace a program that is still running
                 }
             }
+            updates::finish(app);
         }
     });
 }
