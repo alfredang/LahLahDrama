@@ -349,3 +349,8 @@ html, body, #root { overflow: hidden; }
 .match { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 8px; align-items: center; }
 .match span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 1100px) { .sheet, .sheet.place { grid-template-columns: 1fr; } }
+
+/* The update button at the top says which version is waiting. */
+.two-lines { display: grid; line-height: 1.15; text-align: left; }
+.two-lines small { font-size: 10px; font-weight: 500; opacity: 0.85; }
+.btn:has(.two-lines) { padding-block: 2px; }

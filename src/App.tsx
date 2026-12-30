@@ -168,7 +168,7 @@ export function App() {
         <button className="btn primary" onClick={() => setGenerating(true)}><Icon name="spark" /> Generate series</button>
         <button className="btn ghost" onClick={() => setCreating(true)}>New project</button>
         <span className="spacer" />
-        <RestartToUpdate info={update} />
+        <RestartToUpdate info={update} note />
         <label className="pick">Writer
           <select value={series.providers.writing} onChange={(e) => setProvider("writing", e.target.value)}>
             {writers.map((p) => <option key={p.id} value={p.id} disabled={!p.available}>{writerName(p.id)}</option>)}

@@ -27,9 +27,9 @@ export function updateText(s: UpdateInfo): string {
     case "unsupported": return s.error;
     case "checking": return "Checking for updates…";
     case "current": return "LahLah Drama is up to date.";
-    case "available": return `Version ${s.version} is available.`;
+    case "available": return `New version ${s.version} is available.`;
     case "downloading": return `Downloading version ${s.version}: ${s.percent}%`;
-    case "ready": return `Version ${s.version} is ready.`;
+    case "ready": return `New version ${s.version} is available. Restart to update.`;
     case "error": return `The update could not be fetched: ${s.error}`;
   }
 }
@@ -48,14 +48,14 @@ export function useUpdates(): UpdateInfo {
 
 const call = (command: string, args?: Record<string, unknown>) => void shell?.invoke(command, args).catch(() => undefined);
 
-/** "Restart to update": shows only when a new version is downloaded. Asks first when a table has unsaved edits. */
-export function RestartToUpdate({ info, className = "btn primary" }: { info: UpdateInfo; className?: string }) {
+/** "Restart to update": shows only when a new version is downloaded, with `note` also which one. Asks first when a table has unsaved edits. */
+export function RestartToUpdate({ info, note, className = "btn primary" }: { info: UpdateInfo; note?: boolean; className?: string }) {
   const [sure, setSure] = useState(false);
   if (info.status !== "ready") return null;
   const press = () => (editing.dirty && !sure ? setSure(true) : call("update_install"));
   return (
-    <button className={className} title={`Version ${info.version} is ready. It is also installed when you quit.`} onClick={press} onBlur={() => setSure(false)}>
-      {sure ? "Restart without saving your changes" : "Restart to update"}
+    <button className={className} title={`New version ${info.version} is available. Restart to update. It is also installed when you quit.`} onClick={press} onBlur={() => setSure(false)}>
+      {note && !sure ? <span className="two-lines"><small>New version {info.version} is available</small>Restart to update</span> : sure ? "Restart without saving your changes" : "Restart to update"}
     </button>
   );
 }
