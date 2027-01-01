@@ -160,7 +160,7 @@ export function App() {
       <header className="topbar">
         <div className="brand">
           <span className="mark" />
-          <span className="brand-name">LahLah Drama<small>Version {update.current}</small></span>
+          <span className="brand-name">LahLah Drama</span>
         </div>
         <select className="series-pick" aria-label="Series" value={id} onChange={(e) => go({ id: e.target.value, ep: 1 })}>
           {state.series.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
@@ -279,7 +279,8 @@ export function App() {
           })}
           {!episode?.shots.length && <p className="hint">No shots yet for this {unit.toLowerCase()}.</p>}
         </div>
-        <span className="credit">{kindOf(series).id === "drama" || kindOf(series).id === "short-film" ? "AI-generated fiction." : "Made with AI."} Label it as AI when you publish. Powered by Tertiary Infotech Academy Pte Ltd</span>
+        {/* The version is always at the bottom left, as in every LahLah app. */}
+        <span className="credit"><span className="version">Version {update.current}</span>{kindOf(series).id === "drama" || kindOf(series).id === "short-film" ? "AI-generated fiction." : "Made with AI."} Label it as AI when you publish. Powered by Tertiary Infotech Academy Pte Ltd</span>
       </footer>
 
       {generating && <GenerateDialog providers={state.providers} onClose={() => setGenerating(false)} onStarted={async (newId) => { await loadState(); setGenerating(false); go({ id: newId, tab: "episodes", sub: "season", ep: 1 }); }} />}
