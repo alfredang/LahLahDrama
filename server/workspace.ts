@@ -106,6 +106,9 @@ export function saveSeason(id: string, season: Season) {
   write(path.join(dir, "series-bible.csv"), bibleToCsv(series.logline, series.characters, season.episodes));
   saveContinuity(id, syncContinuity(loadContinuity(id), season.episodes));
 }
+/** Where the boxes sit on the studio canvas. */
+export const loadLayout = (id: string) => readJson<Record<string, { x: number; y: number }>>(path.join(seriesDir(id), "studio.json"), {});
+export const saveLayout = (id: string, layout: Record<string, { x: number; y: number }>) => writeJson(path.join(seriesDir(id), "studio.json"), layout);
 export function saveContinuity(id: string, c: Continuity) {
   writeJson(path.join(seriesDir(id), "continuity.json"), c);
 }

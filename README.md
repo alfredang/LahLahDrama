@@ -38,14 +38,45 @@ Your series are kept in a folder called `LahLah Drama` in your home folder. The 
 
 ## Three stages
 
-**LahLah Drama → a video site (Meta Muse, Higgsfield, Kling, ChatGPT and others) → LahLah Video → YouTube, TikTok or Instagram.** The left panel follows the same order, and **Story flow** above it shows the whole series as one map.
+**LahLah Drama → a video site (Meta Muse, Higgsfield, Kling, ChatGPT and others) → LahLah Video → YouTube, TikTok or Instagram.** The left panel follows the same order, and **Studio** above it shows the whole series as one canvas you can edit.
 
-![Story flow: the story, the Character Set and the Location Set, then one card per episode, then filming and LahLah Video](screenshot-flow.png)
+![Studio: the story, the people and the places as boxes, one card per episode, then the check before filming, filming, the clip check and LahLah Video](screenshot-studio.png)
 
-On the map, each episode card shows its storyboard frames, who is in it, where it happens, how tense it is and which step comes next. Choose a card to see its steps and shots underneath. Point at a person or a place to see the episodes they appear in. Drag the background to move, and use −, + and **Fit** to zoom.
+### Studio: build the series on a canvas
+
+Every part of the series is a box: the story, each person, each place, each episode, then the stages that follow. The series is saved as you work.
+
+| You want to | Do this |
+|---|---|
+| Move a box | Drag it. **Tidy up** puts every box back in order. Your layout is kept with the series |
+| Edit a box | Click it. Its details open on the right and save when you leave a field |
+| Put a person or a place in an episode | Drag from the dot on the person or place and drop on the episode. A dashed line means you planned it; a solid line means it is already in the shots |
+| Take them out again | Click the dashed line, then **Remove** |
+| Add an episode, a person or a place | The buttons above the canvas |
+| Reorder episodes | Drag from the dot on an episode and drop on the episode it should follow. Only episodes that are still just planned can move |
+| Write a step | Click an episode, then **Write** beside Outline, Script, Shots, Storyboard or Prompts, or **Write every missing step** |
+| Edit a shot | Click an episode and open the shot in the list: how close, who, where, what happens, seconds |
+| Zoom | −, + and **Fit**, or hold Ctrl (⌘ on a Mac) and scroll |
+
+The writer is told who and where you planned for each episode.
+
+#### The check before filming
+
+The canvas follows the idea in *DramaFlow* ([arXiv 2612.00084](https://arxiv.org/abs/2612.00084)): write the state of the production down, and stop a risky shot before it is generated, not after. The **Check before filming** box looks at every shot you are about to film and sorts it into **Ready to film**, **Fix first** or **Make another way**. It checks for:
+
+- a person or a place with no picture yet, or a prompt that lost a person's fixed words;
+- a change of look earlier in the series that the prompt does not mention;
+- two people in one shot, or more than one action in one shot;
+- a shot too long for one clip, or more spoken words than fit;
+- two shots in a row of the same person at the same size;
+- words on screen, which video tools cannot spell;
+- a clip you turned down last time, with the reason you gave.
+
+**Check each clip** counts the clips you kept and turned down, and lists what went wrong before. These are fixed rules worked out from your files. No AI model judges the shots or the clips, and the paper's own system (trained models, automatic repair, choosing a generator for you) is not part of this app.
 
 | Stage | Pages | What you leave with |
 |---|---|---|
+| **Studio** | The canvas | The whole series, planned and edited in one place |
 | **1 Pre-Production** | Episodes, Character Set, Location Set, Scripts, Shots, Storyboard, Prompts, Pre-Production check | A prompt for every shot, and the pictures that go with it |
 | **2 Production** | Film the shots, Video platforms | One clip per shot, back in the app |
 | **3 Post-Production** | Edit and publish | The edit, open in LahLah Video |

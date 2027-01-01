@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { storySoFar } from "../shared/continuity";
+import { plannedLine } from "../shared/flow";
 import * as D from "../shared/draft";
 import { resolutionOf, shapeOf } from "../shared/frame";
 import { isCard } from "../shared/scenes";
@@ -23,7 +24,8 @@ import * as W from "./workspace";
 export const ctx = (id: string, n: number) => {
   const series = W.loadSeries(id);
   const arc = W.loadSeason(id).episodes;
-  return { series, arc, context: storySoFar(series, arc, W.loadContinuity(id), n) };
+  const planned = plannedLine(series, arc.find((e) => e.n === n));
+  return { series, arc, context: storySoFar(series, arc, W.loadContinuity(id), n) + (planned ? `\n${planned}` : "") };
 };
 
 /** Ask the chosen writer; the mock writer answers with the deterministic draft. */

@@ -1,4 +1,5 @@
-import type { FlowEpisode } from "../shared/flow";
+import type { FlowEpisode, StudioLayout } from "../shared/flow";
+import type { GateShot } from "../shared/gate";
 import type { FilmShot, StillShot } from "../shared/prompt";
 import type { ReadyRow } from "../shared/readiness";
 import type { FilmTool } from "../shared/tools";
@@ -63,6 +64,16 @@ export interface Connection {
   note: string;
 }
 
+/** Everything the studio canvas shows. */
+export interface StudioData {
+  episodes: FlowEpisode[];
+  layout: StudioLayout;
+  gate: Record<string, GateShot[]>; // the check before filming, per episode
+  clips: Record<string, { kept: number; turned_down: number; waiting: number }>;
+  failures: { episode: number; shot: string; what: string; change: string }[];
+  looks: Continuity["states"];
+}
+
 async function call<T>(method: string, url: string, data?: unknown): Promise<T> {
   const res = await fetch(url, { method, headers: data === undefined ? undefined : { "content-type": "application/json" }, body: data === undefined ? undefined : JSON.stringify(data) });
   const json = (await res.json().catch(() => ({ error: `The server answered ${res.status}.` }))) as T & { error?: string };
@@ -101,7 +112,8 @@ export const api = {
   autopilotStatus: (id: string) => call<{ run: AutopilotRun | null }>("GET", `/api/series/${id}/autopilot`),
   autopilotDo: (id: string, what: "stop" | "resume" | "film", data: unknown = {}) => call<{ run: AutopilotRun | null }>("POST", `/api/series/${id}/autopilot/${what}`, data),
   higgsfieldLogin: () => call<{ ok: boolean }>("POST", "/api/higgsfield/login", {}),
-  flow: (id: string) => call<{ episodes: FlowEpisode[] }>("GET", `/api/series/${id}/flow`),
+  flow: (id: string) => call<StudioData>("GET", `/api/series/${id}/flow`),
+  saveLayout: (id: string, layout: StudioLayout) => call<{ layout: StudioLayout }>("PUT", `/api/series/${id}/flow`, { layout }),
   videoApp: () => call<VideoApp>("GET", "/api/video-app"),
   connections: () => call<{ platforms: Connection[] }>("GET", "/api/connections"),
   saveConnection: (id: string, data: { keys?: Record<string, string>; rate?: number; forget?: boolean }) => call<{ platforms: Connection[] }>("PUT", `/api/connections/${id}`, data),

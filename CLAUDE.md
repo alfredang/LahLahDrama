@@ -81,6 +81,16 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
 - Checked in a headless browser at 1280x800, light and dark, with the practice tools. 129 tests pass. Not tried: the Tauri window, and any site with a real key.
 - FlowView trap: `eps ?? []` made a new list on every render, which restarted the measuring effect until React stopped it (error 185). Keep the one shared empty list.
 
+## State on 1 Jan 2027 (v0.5.0): the Studio
+
+- `src/views/StudioView.tsx` replaced the read-only flow map as the opening page (tab id is still `flow`). Boxes are absolutely placed; positions live in `<series>/studio.json` (`cleanLayout`, `PUT /api/series/:id/flow`) and are only a look. Every other edit goes through the existing saves (`saveSeries`, `saveSeason`, `put shots`), so the course files stay valid.
+- `ArcEpisode.cast` and `.places` are new and optional: who and where the learner planned on the canvas. `plannedLine()` adds them to the writer's context in `pipeline.ctx`. The season PUT keeps only ids that exist. Importing `series-bible.csv` rebuilds the rows and drops them.
+- `shared/gate.ts` is the check before filming (`riskGate`, `failureMemory`), after DramaFlow (arXiv 2612.00084). Fixed rules only; do not describe it as AI judging. It must stay silent on The Last Cup (all 40 shots "go"), so a new rule needs a look at that sample.
+- Reordering moves only episodes with no written step, and only the last unwritten episode can be removed: episode folders and file names carry the number. Shots cannot be reordered or removed once the episode has a storyboard picture or a log row.
+- Fields in the side panel save on blur and set `editing.dirty` while typing.
+- `.studio` is the app shell's own class. The page uses `.stpage` and `st-` names.
+- Checked in a headless browser with real pointer drags (move, connect, disconnect, rename, add, reorder, remove, write steps with the practice writer, edit a shot). 132 tests pass. Not tried: the Tauri window, touch screens, a series of 100 episodes.
+
 ## Releases
 
 Push a tag `vX.Y.Z` (the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`). `.github/workflows/release.yml` builds two DMGs and a Windows installer, installs and starts each on a clean machine, lets an older copy update itself to the new files, then publishes them under fixed names that the README links to. Push to `release-test/<name>` to build and test without publishing. The `gh` token has no `workflow` scope: push workflow changes over SSH. The installers are not signed; LahLah Video's release workflow shows how to sign and notarise.

@@ -18,7 +18,7 @@ import { BibleView } from "./views/BibleView";
 import { CheckView } from "./views/CheckView";
 import { EpisodeView } from "./views/EpisodeView";
 import { ExportFlow } from "./views/ExportFlow";
-import { FlowView } from "./views/FlowView";
+import { StudioView } from "./views/StudioView";
 import { PlatformsView } from "./views/PlatformsView";
 import { PromptsView } from "./views/PromptsView";
 import { SeasonView } from "./views/SeasonView";
@@ -194,7 +194,7 @@ export function App() {
         <nav className="panel studio" aria-label="Studio">
           <div className="studio-tabs">
             <button aria-current={nav.tab === "flow" ? "page" : undefined} className={`flow-tab${nav.tab === "flow" ? " on" : ""}`} onClick={() => go({ tab: "flow" })}>
-              <Icon name="flow" size={16} /> Story flow
+              <Icon name="flow" size={16} /> Studio
             </button>
             {STAGES.map((stage) => (
               <section key={stage.name} aria-label={stage.name}>
@@ -240,7 +240,7 @@ export function App() {
           )}
           <Status a={a} />
 
-          {nav.tab === "flow" && <FlowView key={`flow-${id}`} view={view} ep={nav.ep} rev={rev} onSelect={(n) => go({ ep: n })} onGo={(to) => go({ tab: to.tab as Tab, ...(to.ep && { ep: to.ep }), ...(to.sub && { sub: to.sub }) })} />}
+          {nav.tab === "flow" && <StudioView key={`studio-${id}`} view={view} ep={nav.ep} rev={rev} onSelect={(n) => go({ ep: n })} onSaved={saved} ask={setAsking} onGo={(to) => go({ tab: to.tab as Tab, ...(to.ep && { ep: to.ep }), ...(to.sub && { sub: to.sub }) })} />}
           {nav.tab === "platforms" && <PlatformsView key={`platforms-${id}`} state={state} view={view} onSaved={saved} onState={loadState} onGo={(tab) => go({ tab })} />}
           {nav.tab === "episodes" && nav.sub === "season" && <SeasonView key={`${id}-${rev}`} view={view} onSaved={saved} onOpen={(n) => go({ tab: "scripts", ep: n })} />}
           {nav.tab === "episodes" && nav.sub === "bible" && (

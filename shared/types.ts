@@ -105,6 +105,8 @@ export interface ArcEpisode {
   open_question: string; // ends with "?"
   payoff: string; // last episode only: how the series question is answered
   status: "planned" | "scripted" | "generated" | "cut";
+  cast?: string[]; // character ids planned for this episode on the studio canvas, before any shot exists
+  places?: string[]; // location ids planned for this episode
 }
 
 export interface Season {

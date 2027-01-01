@@ -11,7 +11,8 @@ import { KINDS, findKind } from "../shared/kinds";
 import { filmShots, promptsText, stillShots } from "../shared/prompt";
 import { preProduction } from "../shared/readiness";
 import { FILM_TOOLS, madeWith, toolInfo } from "../shared/tools";
-import { flowEpisode } from "../shared/flow";
+import { cleanLayout, flowEpisode } from "../shared/flow";
+import { failureMemory, riskGate } from "../shared/gate";
 import { PLATFORMS } from "../shared/platforms";
 import { findShape, resolutionOf, shapeOf } from "../shared/frame";
 import { redact } from "./env";
@@ -247,7 +248,13 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
     }
     if (b === "season" && method === "PUT") {
       const eps = ((await body(req)).episodes as ArcEpisode[]) ?? [];
-      W.saveSeason(id, { episodes: eps.map((x, i) => ({ ...x, n: i + 1, stakes: Math.round(Number(x.stakes)) || 0 })) });
+      const s = W.loadSeries(id);
+      const ids = (list: unknown, ok: string[]) => (Array.isArray(list) ? [...new Set(list.map(String))].filter((v) => ok.includes(v)) : []);
+      W.saveSeason(id, { episodes: eps.map((x, i) => {
+        const cast = ids(x.cast, s.characters.map((c) => c.id)), places = ids(x.places, s.locations.map((l) => l.id));
+        const { cast: _c, places: _p, ...row } = x;
+        return { ...row, n: i + 1, stakes: Math.round(Number(x.stakes)) || 0, ...(cast.length && { cast }), ...(places.length && { places }) };
+      }) });
       return json(seriesView(id)), true;
     }
     if (b === "continuity" && method === "PUT") {
@@ -292,7 +299,21 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
     if (b === "flow" && method === "GET") {
       const real = (rel: string) => /\.(png|jpe?g|webp)$/i.test(rel) && fs.existsSync(W.inside(id, rel));
       const s = W.loadSeries(id);
-      return json({ episodes: W.loadSeason(id).episodes.map((arc) => flowEpisode(s, arc, W.loadEpisode(id, arc.n), real)) }), true;
+      const all = W.loadSeason(id).episodes.map((arc) => ({ arc, ep: W.loadEpisode(id, arc.n) }));
+      const memory = W.loadContinuity(id);
+      return json({
+        episodes: all.map(({ arc, ep }) => flowEpisode(s, arc, ep, real)),
+        layout: cleanLayout(W.loadLayout(id)),
+        gate: Object.fromEntries(all.filter(({ ep }) => ep.shots.length).map(({ arc, ep }) => [arc.n, riskGate(s, ep, memory, real)])),
+        clips: Object.fromEntries(all.map(({ arc, ep }) => { const rows = ep.log.filter((r) => /^\d+$/.test(r.shot)); return [arc.n, { kept: rows.filter((r) => r.accepted === "yes").length, turned_down: rows.filter((r) => r.accepted === "no").length, waiting: rows.filter((r) => r.accepted !== "yes" && r.accepted !== "no").length }]; })),
+        failures: failureMemory(all.map(({ ep }) => ep)).slice(0, 30),
+        looks: memory.states,
+      }), true;
+    }
+    if (b === "flow" && method === "PUT") {
+      const layout = cleanLayout((await body(req)).layout);
+      W.saveLayout(id, layout);
+      return json({ layout }), true;
     }
     if (b === "ready" && method === "GET") {
       const real = (rel: string) => /\.(png|jpe?g|webp)$/i.test(rel) && fs.existsSync(W.inside(id, rel));

@@ -180,3 +180,55 @@ describe("LahLah Video", () => {
     expect(v.download).toMatch(/^https:\/\/github\.com\/alfredang\/LahLahVideo/);
   });
 });
+
+// ---------------------------------------------------------------- the studio canvas and the check before filming
+import { cleanLayout, plannedLine } from "../shared/flow";
+import { failureMemory, gateCount, riskGate } from "../shared/gate";
+import { emptyContinuity } from "../shared/continuity";
+
+describe("studio", () => {
+  it("keeps only sane box positions", () => {
+    expect(cleanLayout({ "ep:1": { x: 10.4, y: 20 }, "bad key!": { x: 1, y: 2 }, story: { x: "a", y: 2 }, film: { x: 9e9, y: -900 } })).toEqual({ "ep:1": { x: 10, y: 20 }, film: { x: 40000, y: -200 } });
+    expect(cleanLayout(null)).toEqual({});
+  });
+
+  it("saves who and where you planned for an episode, and tells the writer", async () => {
+    const W = await import("../server/workspace");
+    const id = W.listSeries()[0].id;
+    const series = W.loadSeries(id);
+    const season = W.loadSeason(id);
+    const who = series.characters[0], where = series.locations[0];
+    W.saveSeason(id, { episodes: season.episodes.map((e) => (e.n === 1 ? { ...e, cast: [who.id], places: [where.id] } : e)) });
+    const row = W.loadSeason(id).episodes[0];
+    expect(row.cast).toEqual([who.id]);
+    expect(plannedLine(series, row)).toContain(who.name);
+    expect(plannedLine(series, row)).toContain(where.name);
+    expect(plannedLine(series, { ...row, cast: [], places: [] })).toBe("");
+    W.saveSeason(id, season);
+  });
+
+  it("stops a risky shot before it is filmed", async () => {
+    const W = await import("../server/workspace");
+    const id = W.listSeries()[0].id;
+    const series = W.loadSeries(id);
+    const ep = W.loadEpisode(id, 1);
+    const filmed = ep.shots.filter((s) => s.coverage === "generate");
+    expect(filmed.length).toBeGreaterThan(0);
+    // No pictures on disk: every shot with a person is held back for the picture.
+    const bare = riskGate(series, ep, emptyContinuity(), () => false);
+    expect(bare).toHaveLength(filmed.length);
+    expect(bare.some((g) => g.risks.some((r) => r.id === "identity" || r.id === "place"))).toBe(true);
+    // Two actions in one shot is sent another way.
+    const busy = { ...ep, shots: ep.shots.map((s) => (s.shot === filmed[0].shot ? { ...s, action: "opens the door and then runs down the stairs" } : s)) };
+    const g = riskGate(series, busy, emptyContinuity()).find((x) => x.shot === filmed[0].shot)!;
+    expect(g.verdict).toBe("route");
+    expect(g.risks.map((r) => r.id)).toContain("action");
+    // A clip that was turned down is remembered on the next try.
+    const log = [{ shot: String(filmed[0].shot), version: "1", tool: "Practice", prompt: "", result_vs_script: "her jacket turned blue", change_made: "", accepted: "no", asset: "" }];
+    const again = riskGate(series, { ...ep, log }, emptyContinuity()).find((x) => x.shot === filmed[0].shot)!;
+    expect(again.risks.find((r) => r.id === "memory")?.text).toContain("her jacket turned blue");
+    expect(failureMemory([{ n: 1, log }])[0]).toMatchObject({ episode: 1, what: "her jacket turned blue" });
+    const c = gateCount(bare);
+    expect(c.go + c.fix + c.route).toBe(filmed.length);
+  });
+});
