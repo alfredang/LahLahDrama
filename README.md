@@ -15,6 +15,8 @@ It opens with two sample series:
 
 ## Download
 
+[![Latest version](https://img.shields.io/github/v/release/alfredang/LahLahDrama?label=latest%20version&color=e8743b)](https://github.com/alfredang/LahLahDrama/releases/latest)
+
 [![Download for Mac (Apple silicon)](https://img.shields.io/badge/Download_for_Mac-Apple_silicon-111111?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/alfredang/LahLahDrama/releases/latest/download/LahLahDrama_aarch64.dmg)
 [![Download for Mac (Intel)](https://img.shields.io/badge/Download_for_Mac-Intel-555555?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/alfredang/LahLahDrama/releases/latest/download/LahLahDrama_x64.dmg)
 [![Download for Windows](https://img.shields.io/badge/Download_for_Windows-10_%2F_11-0078D4?style=for-the-badge)](https://github.com/alfredang/LahLahDrama/releases/latest/download/LahLahDrama_x64-setup.exe)
@@ -25,9 +27,9 @@ It opens with two sample series:
 | **Mac**, Intel | [LahLahDrama_x64.dmg](https://github.com/alfredang/LahLahDrama/releases/latest/download/LahLahDrama_x64.dmg) | Open it and drag LahLah Drama into Applications |
 | **Windows** 10 or 11 | [LahLahDrama_x64-setup.exe](https://github.com/alfredang/LahLahDrama/releases/latest/download/LahLahDrama_x64-setup.exe) | Run it |
 
-**Updates:** from version 0.3.0, LahLah Drama updates itself. A new version is put in place when you quit, or straight away with **Restart to update**. Your version is beside the name at the top and in **Settings**. Older versions do not have this, so install the newest one once from the links above.
+**Updates:** from version 0.3.0, LahLah Drama updates itself. A new version is put in place when you quit, or straight away with **Restart to update**. Your version is beside the name at the top and in **Settings**. **Settings** also has the theme: Light (the start), Dark or System. Older versions do not have this, so install the newest one once from the links above.
 
-**iPhone and iPad:** a companion app is in `ios/` (build it with Xcode; it is not on the App Store yet). On it you plan and write a series, check it against the course rules, and copy each prompt into a video tool. It has no AI writer, draws no pictures and films nothing: those stay in the Mac and Windows app. To move a series to the computer, share it as a file from the phone and use **Import series** in the Studio; the words come across, not pictures. There is no Android version.
+**iPhone and iPad:** a companion app is in `ios/` (build it with Xcode; version 1.0 is not on the App Store yet). On it you plan and write a series, check it against the course rules, and copy each prompt into a video tool. It has no AI writer, draws no pictures and films nothing: those stay in the Mac and Windows app. To move a series to the computer, share it as a file from the phone and use **Import series** in the Studio; the words come across, not pictures. There is no Android version.
 
 The installers are not signed yet, so your computer asks once:
 

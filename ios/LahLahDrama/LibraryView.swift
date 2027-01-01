@@ -41,7 +41,7 @@ struct LibraryView: View {
                     .font(.footnote).foregroundStyle(.secondary).padding(.bottom, 24)
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Color("Paper"))
         .navigationTitle("LahLah Drama")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -78,7 +78,7 @@ struct SeriesTile: View {
                 if let picture = Store.picture(item.image) {
                     Image(uiImage: picture).resizable().scaledToFill()
                 } else {
-                    LinearGradient(colors: [Color("AccentColor").opacity(0.85), Color("AccentColor").opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    LinearGradient(colors: [Color("Ember").opacity(0.9), Color("Ember").opacity(0.5)], startPoint: .topLeading, endPoint: .bottomTrailing)
                     Image(systemName: "theatermasks.fill").font(.system(size: 34)).foregroundStyle(.white.opacity(0.9))
                 }
             }
@@ -87,7 +87,7 @@ struct SeriesTile: View {
                 Text(item.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
                 if !item.genre.isEmpty { Text(item.genre).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 HStack(spacing: 6) {
-                    ProgressView(value: Double(item.done), total: Double(max(item.episodes, 1))).tint(item.done == item.episodes ? .green : Color("AccentColor"))
+                    ProgressView(value: Double(item.done), total: Double(max(item.episodes, 1))).tint(item.done == item.episodes ? .green : Color("Ember"))
                     Text("\(item.done) of \(item.episodes)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .ignore)
@@ -95,7 +95,7 @@ struct SeriesTile: View {
             }
             .padding(12)
         }
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .background(Color("Card"), in: RoundedRectangle(cornerRadius: 16))
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .contentShape(RoundedRectangle(cornerRadius: 16))
     }
@@ -115,7 +115,7 @@ struct NewSeriesView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 Section("Title") {
                     TextField("The name of your series", text: $title).accessibilityIdentifier("title")
                 }
@@ -166,7 +166,8 @@ struct NewSeriesView: View {
                 } footer: {
                     Text("Vertical, 9:16. The app drafts an outline for every episode, which you then rewrite in your own words.")
                 }
-            }
+            }.listRowBackground(Color("Card")) }
+            .scrollContentBackground(.hidden).background(Color("Paper"))
             .navigationTitle("Start a series")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

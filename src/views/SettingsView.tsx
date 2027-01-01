@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { ProviderInfo, Series, Settings, StepProviders } from "../../shared/types";
 import { api, type AppState, type SeriesView } from "../api";
 import { Status, useAction } from "../ui";
+import { THEME_NAMES, type ThemeControl } from "../theme";
 import { UpdatesCard } from "../updates";
 
 const STEPS: [keyof StepProviders, ProviderInfo["kind"], string, string][] = [
@@ -13,7 +14,7 @@ const STEPS: [keyof StepProviders, ProviderInfo["kind"], string, string][] = [
 ];
 const STATUS_LABEL = { verified: "tested here", unverified: "built, not tried yet", stub: "not built yet" } as const;
 
-export function SettingsView({ state, view, onSaved, onState }: { state: AppState; view: SeriesView; onSaved: (v: SeriesView) => void; onState: () => void }) {
+export function SettingsView({ theme, state, view, onSaved, onState }: { theme: ThemeControl; state: AppState; view: SeriesView; onSaved: (v: SeriesView) => void; onState: () => void }) {
   const [p, setP] = useState<StepProviders>(view.series.providers);
   const [s, setS] = useState<Settings>(state.settings);
   const a = useAction();
@@ -35,7 +36,8 @@ export function SettingsView({ state, view, onSaved, onState }: { state: AppStat
             disabled={!!a.busy}
             onClick={() =>
               a.run("Saving", async () => {
-                await api.saveSettings(s);
+                const { theme: _, ...limits } = s; // the theme saves itself when you pick it
+                await api.saveSettings(limits);
                 onSaved(await api.saveSeries({ ...series, providers: p }));
                 onState();
                 return "Saved.";
@@ -50,6 +52,16 @@ export function SettingsView({ state, view, onSaved, onState }: { state: AppStat
         </div>
       </header>
       <Status a={a} />
+
+      <section className="card">
+        <h3>Theme</h3>
+        <div className="seg" role="group" aria-label="Theme" style={{ justifySelf: "start" }}>
+          {(["light", "dark", "system"] as const).map((t) => (
+            <button key={t} className={theme.theme === t ? "on" : ""} aria-pressed={theme.theme === t} onClick={() => theme.set(t)}>{THEME_NAMES[t]}</button>
+          ))}
+        </div>
+        <p className="hint">System follows this computer. Your choice is saved straight away.</p>
+      </section>
 
       <section className="card">
         <h3>Who does each step</h3>

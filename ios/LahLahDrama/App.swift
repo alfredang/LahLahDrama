@@ -5,6 +5,13 @@ enum Place: Hashable {
     case about
 }
 
+/// Starts on light, like every LahLah app. System follows the device.
+enum Theme: String, CaseIterable {
+    case light, dark, system
+    var name: String { rawValue.capitalized }
+    var scheme: ColorScheme? { self == .light ? .light : self == .dark ? .dark : nil }
+}
+
 @MainActor
 final class Router: ObservableObject {
     @Published var path: [Place] = []
@@ -16,12 +23,14 @@ final class Router: ObservableObject {
 struct LahLahDramaApp: App {
     @StateObject private var store: Store
     @StateObject private var router = Router()
+    @AppStorage("theme") private var theme = Theme.light
 
     init() {
         // UI tests start from a clean folder, so they never touch a real series.
         if ProcessInfo.processInfo.arguments.contains("-uitest") {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("uitest-series")
             try? FileManager.default.removeItem(at: folder)
+            UserDefaults.standard.removeObject(forKey: "theme")
             _store = StateObject(wrappedValue: Store(folder: folder, seed: true))
         } else {
             _store = StateObject(wrappedValue: Store())
@@ -43,6 +52,7 @@ struct LahLahDramaApp: App {
             .environmentObject(router)
             .overlay(alignment: .bottom) { Toast(text: $store.toast) }
             .tint(Color("AccentColor"))
+            .preferredColorScheme(theme.scheme)
         }
     }
 }

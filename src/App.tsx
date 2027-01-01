@@ -24,6 +24,7 @@ import { PromptsView } from "./views/PromptsView";
 import { SeasonView } from "./views/SeasonView";
 import { SetsView } from "./views/SetsView";
 import { SettingsView } from "./views/SettingsView";
+import { NEXT_THEME, THEME_ICONS, THEME_NAMES, useTheme } from "./theme";
 import { StoryboardView } from "./views/StoryboardView";
 
 type Tab = "flow" | "platforms" | "episodes" | "characters" | "locations" | "scripts" | "shots" | "storyboard" | "prompts" | "check" | "film" | "post" | "settings";
@@ -55,14 +56,9 @@ export function App() {
   const [asking, setAsking] = useState<{ text: string; yes: () => void; label?: string } | null>(null); // the app window has no window.confirm
   const [draft, setDraft] = useState(NEW);
   const [premise, setPremise] = useState("");
-  const [dark, setDark] = useState(() => (localStorage.getItem("theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark");
+  const theme = useTheme(state?.settings.theme);
   const a = useAction();
   const update = useUpdates();
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-    localStorage.setItem("theme", dark ? "dark" : "light");
-  }, [dark]);
 
   const go = useCallback((patch: Partial<ReturnType<typeof readHash>>) => {
     const now = readHash();
@@ -183,7 +179,7 @@ export function App() {
             {images.map((p) => <option key={p.id} value={p.id} disabled={!p.available}>{writerName(p.id)}</option>)}
           </select>
         </label>
-        <button className="btn ghost" onClick={() => setDark(!dark)} aria-label="Light or dark theme"><Icon name="theme" /></button>
+        <button className="btn ghost" onClick={() => theme.set(NEXT_THEME[theme.theme])} aria-label={`Theme: ${THEME_NAMES[theme.theme]}. Change to ${THEME_NAMES[NEXT_THEME[theme.theme]]}.`} title={`Theme: ${THEME_NAMES[theme.theme]}`}><Icon name={THEME_ICONS[theme.theme]} /></button>
         <button className={`btn ghost${nav.tab === "settings" ? " active" : ""}`} onClick={() => go({ tab: "settings" })} aria-label="AI tools and spending"><Icon name="gear" /></button>
         <button className="btn cta" onClick={() => go({ tab: filmed ? "post" : "film" })}><Icon name="export" /> Export</button>
       </header>
@@ -264,7 +260,7 @@ export function App() {
               <EpisodeView key={`${nav.tab}-${id}-${nav.ep}-${rev}`} bare series={series} n={nav.ep} steps={[nav.tab === "film" ? 4 : 5]} onSeriesChanged={changed} />
             </>
           )}
-          {nav.tab === "settings" && <SettingsView state={state} view={view} onSaved={saved} onState={loadState} />}
+          {nav.tab === "settings" && <SettingsView theme={theme} state={state} view={view} onSaved={saved} onState={loadState} />}
         </main>
       </div>
 

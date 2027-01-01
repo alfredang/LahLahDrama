@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AboutView: View {
     @EnvironmentObject private var store: Store
+    @AppStorage("theme") private var theme = Theme.light
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -9,7 +10,13 @@ struct AboutView: View {
     }
 
     var body: some View {
-        List {
+        List { Group {
+            Section("Theme") {
+                Picker("Theme", selection: $theme) {
+                    ForEach(Theme.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden()
+            }
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("LahLah Drama").font(.title2.weight(.bold))
@@ -46,7 +53,8 @@ struct AboutView: View {
             } footer: {
                 Text("Your series are kept on this device only. The app has no account and collects nothing. The sample series is fictional. Companion to the course Create Micro Drama with AI, Tertiary Infotech Academy.")
             }
-        }
+        }.listRowBackground(Color("Card")) }
+        .scrollContentBackground(.hidden).background(Color("Paper"))
         .navigationTitle("About")
         .navigationBarTitleDisplayMode(.inline)
     }

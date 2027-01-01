@@ -15,6 +15,8 @@ const PATHS = {
   collapse: "M15 6l-6 6 6 6",
   gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1",
   theme: "M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z",
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1",
+  screen: "M3 5h18v11H3zM9 20h6M12 16v4",
   export: "M12 15V4M8 8l4-4 4 4M4 15v5h16v-5",
 };
 export type IconName = keyof typeof PATHS;

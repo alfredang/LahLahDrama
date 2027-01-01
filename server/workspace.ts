@@ -47,11 +47,13 @@ function write(file: string, text: string) {
 const readText = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "");
 
 // ------------------------------------------------------------------ settings (no secrets in here)
-const DEFAULT_SETTINGS: Settings = { allow_paid: false, max_jobs_per_run: 12, max_credits_per_run: 100 };
+const DEFAULT_SETTINGS: Settings = { allow_paid: false, max_jobs_per_run: 12, max_credits_per_run: 100, theme: "light" };
+const THEMES = ["light", "dark", "system"] as const;
+const themeOf = (t: unknown, other: Settings["theme"]) => THEMES.find((x) => x === t) ?? other;
 export function getSettings(): Settings {
   const s = { ...DEFAULT_SETTINGS, ...readJson<Partial<Settings>>(path.join(home(), "settings.json"), {}) };
   const env = (k: string) => (process.env[k] && Number.isFinite(Number(process.env[k])) ? Number(process.env[k]) : undefined);
-  return { allow_paid: !!s.allow_paid, max_jobs_per_run: env("LAHLAH_MAX_JOBS_PER_RUN") ?? s.max_jobs_per_run, max_credits_per_run: env("LAHLAH_MAX_CREDITS_PER_RUN") ?? s.max_credits_per_run };
+  return { allow_paid: !!s.allow_paid, max_jobs_per_run: env("LAHLAH_MAX_JOBS_PER_RUN") ?? s.max_jobs_per_run, max_credits_per_run: env("LAHLAH_MAX_CREDITS_PER_RUN") ?? s.max_credits_per_run, theme: themeOf(s.theme, "light") };
 }
 export function saveSettings(s: Partial<Settings>): Settings {
   const cur = { ...DEFAULT_SETTINGS, ...readJson<Partial<Settings>>(path.join(home(), "settings.json"), {}) };
@@ -59,6 +61,7 @@ export function saveSettings(s: Partial<Settings>): Settings {
     allow_paid: s.allow_paid ?? cur.allow_paid,
     max_jobs_per_run: Math.max(1, Math.min(100, Math.round(Number(s.max_jobs_per_run ?? cur.max_jobs_per_run)))),
     max_credits_per_run: Math.max(0, Math.min(100000, Number(s.max_credits_per_run ?? cur.max_credits_per_run))),
+    theme: themeOf(s.theme, themeOf(cur.theme, "light")),
   };
   writeJson(path.join(home(), "settings.json"), next);
   return getSettings();

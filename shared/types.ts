@@ -257,7 +257,10 @@ export interface Settings {
   allow_paid: boolean; // off until you switch it on in Settings
   max_jobs_per_run: number;
   max_credits_per_run: number;
+  theme: Theme;
 }
+/** Kept with the settings, not in the browser: the desktop app opens on a new port, so its browser storage starts empty. */
+export type Theme = "light" | "dark" | "system";
 
 export interface JobPlan {
   kind: "image" | "video" | "voice";

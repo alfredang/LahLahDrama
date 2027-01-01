@@ -159,7 +159,14 @@ describe("safeguards", () => {
   it("never writes a key into the series folder", () => {
     const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
     for (const f of walk(HOME).filter((x) => /\.(json|csv|txt|srt)$/.test(x))) expect(fs.readFileSync(f, "utf8"), f).not.toContain("zz-secret-value");
-    expect(Object.keys(W.getSettings()).sort()).toEqual(["allow_paid", "max_credits_per_run", "max_jobs_per_run"]);
+    expect(Object.keys(W.getSettings()).sort()).toEqual(["allow_paid", "max_credits_per_run", "max_jobs_per_run", "theme"]);
+    expect(W.getSettings().theme).toBe("light");
+    W.saveSettings({ theme: "dark" });
+    W.saveSettings({ max_jobs_per_run: 12 });
+    expect(W.getSettings().theme).toBe("dark"); // saving the limits keeps it
+    W.saveSettings({ theme: "pink" as never });
+    expect(W.getSettings().theme).toBe("dark");
+    W.saveSettings({ theme: "light" });
   });
   it("extends the arc to a long series and keeps the rows already written", async () => {
     const r = await P.generateArc(id, 24, true);

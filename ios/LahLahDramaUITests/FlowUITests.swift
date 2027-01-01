@@ -48,8 +48,14 @@ final class FlowUITests: XCTestCase {
     func testAboutHasPrivacyAndTerms() {
         XCTAssertTrue(app.buttons["about"].waitForExistence(timeout: 10))
         app.buttons["about"].tap()
-        XCTAssertTrue(app.staticTexts["In the desktop app"].waitForExistence(timeout: 5) || app.staticTexts["IN THE DESKTOP APP"].exists)
-        app.swipeUp()
+        XCTAssertTrue(app.buttons["Light"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Light"].isSelected)
+        for theme in ["Dark", "System", "Light"] {
+            app.buttons[theme].tap()
+            XCTAssertTrue(app.buttons[theme].isSelected)
+        }
+        let privacy = app.descendants(matching: .any)["Privacy"].firstMatch
+        for _ in 0..<4 where !(privacy.exists && privacy.isHittable) { app.swipeUp() }
         XCTAssertTrue(app.buttons["Privacy"].exists || app.links["Privacy"].exists)
         XCTAssertTrue(app.buttons["Terms"].exists || app.links["Terms"].exists)
     }

@@ -102,10 +102,16 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
 ## State on 1 Jan 2027: the iPhone and iPad app (1.0, build 1)
 
 - Plans, writes, checks and hands out prompts. No AI writer, no pictures drawn, no filming, no LahLah Video hand-off, no keys: the drafts are the practice writer's.
-- Tested: `tests/phone.test.ts`; XCTest unit tests and three UI tests on an iPhone and an iPad simulator.
-- Not on the App Store. No Android app. The desktop app imports a phone series file (`lahlah-drama-phone/1`), words only; the phone cannot open a desktop export.
+- Tested: `tests/phone.test.ts`; XCTest unit tests and three UI tests on an iPhone and an iPad simulator; opened on a real iPhone and iPad.
+- Store shots: `TEST_RUNNER_SHOTS_DIR=<folder> xcodebuild test …` runs `StoreShotsUITests` (skipped without it). Simulators: "LahLah Drama iPhone" and "LahLah Drama iPad 13". Tap only after the last screen has slid away.
+- App Store Connect app id 6855029621, signing in `ios/ExportOptions.plist`, `ios/.env` git-ignored. Not sold in mainland China (two Apple forms needed). No Android app. The desktop app imports a phone series file (`lahlah-drama-phone/1`), words only; the phone cannot open a desktop export.
 - A folder named `Resources` at the top of an iOS app bundle breaks code signing ("code object is not signed at all"); the folder is `Story`.
 - A UI test must not read `UIPasteboard`: iOS shows an "allow paste" prompt and the run hangs.
+
+## Look
+
+- **LahLah Ember** (user rule, 1 Jan 2027; skill `lahlah-branding`): ember on warm paper. Desktop colours only in `src/tokens.css`; phone colours in `ios/LahLahDrama/Assets.xcassets` (`Paper`, `Card`, `Ember` for fills, `AccentColor` for text). Text on ember is `--on-ember`, never white.
+- **Theme**: Light, Dark or System, starting on Light. Desktop: `src/theme.ts`, saved in `settings.json`, because the desktop app opens on a new port each time and its browser storage starts empty. Phone: About.
 
 ## Releases
 

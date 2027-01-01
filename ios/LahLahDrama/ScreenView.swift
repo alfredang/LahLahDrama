@@ -36,7 +36,7 @@ struct ScreenView: View {
                                 .listRowBackground(Color.clear)
                             }
                             ForEach(Array(section.rows.enumerated()), id: \.offset) { _, row in
-                                rowView(row)
+                                rowView(row).listRowBackground(Color("Card"))
                             }
                         } header: {
                             if let header = section.header { Text(header) }
@@ -46,24 +46,17 @@ struct ScreenView: View {
                     }
                 }
                 .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden).background(Color("Paper"))
                 .navigationTitle(screen.title)
-                .navigationBarTitleDisplayMode(route == "series" ? .large : .inline)
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    if let subtitle = screen.subtitle, route != "series" {
+                    if let subtitle = screen.subtitle {
                         ToolbarItem(placement: .principal) {
                             VStack(spacing: 0) {
                                 Text(screen.title).font(.headline)
                                 Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
-                    }
-                }
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    if route == "series", let subtitle = screen.subtitle {
-                        Text(subtitle).font(.footnote).foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 20).padding(.bottom, 6)
-                            .background(Color(.systemGroupedBackground))
                     }
                 }
             } else {
@@ -169,8 +162,8 @@ struct EpisodeCard: View {
                 if let picture = Store.picture(card.image) {
                     Image(uiImage: picture).resizable().scaledToFill()
                 } else {
-                    LinearGradient(colors: [Color("AccentColor").opacity(0.30), Color("AccentColor").opacity(0.10)], startPoint: .top, endPoint: .bottom)
-                    Text("\(number)").font(.system(size: 54, weight: .bold, design: .rounded)).foregroundStyle(Color("AccentColor").opacity(0.55))
+                    LinearGradient(colors: [Color("Ember").opacity(0.30), Color("Ember").opacity(0.10)], startPoint: .top, endPoint: .bottom)
+                    Text("\(number)").font(.system(size: 54, weight: .bold, design: .rounded)).foregroundStyle(Color("Ember").opacity(0.55))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -180,7 +173,7 @@ struct EpisodeCard: View {
                 Text(card.detail).font(.caption).foregroundStyle(.secondary).lineLimit(3).multilineTextAlignment(.leading)
                 HStack(spacing: 3) {
                     ForEach(1...5, id: \.self) { step in
-                        Capsule().fill(step <= card.level ? Color("AccentColor") : Color(.systemFill)).frame(height: 4)
+                        Capsule().fill(step <= card.level ? Color("Ember") : Color(.systemFill)).frame(height: 4)
                     }
                 }
                 .accessibilityElement(children: .ignore)
@@ -191,7 +184,7 @@ struct EpisodeCard: View {
             .frame(width: 150, alignment: .leading)
         }
         .frame(width: 150, height: 318, alignment: .top)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+        .background(Color("Card"), in: RoundedRectangle(cornerRadius: 14))
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .contentShape(RoundedRectangle(cornerRadius: 14))
     }
@@ -206,7 +199,7 @@ struct EditSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 if edit.long == true {
                     TextEditor(text: $text).frame(minHeight: 180).focused($focused).accessibilityIdentifier("editor")
                 } else {
@@ -217,7 +210,8 @@ struct EditSheet: View {
                 if edit.value.hasPrefix("DRAFT") {
                     Section { Button("Clear the placeholder") { text = "" } }
                 }
-            }
+            }.listRowBackground(Color("Card")) }
+            .scrollContentBackground(.hidden).background(Color("Paper"))
             .navigationTitle(edit.label)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
