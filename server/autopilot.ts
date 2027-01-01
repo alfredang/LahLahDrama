@@ -61,7 +61,8 @@ export function startNew(q: Record<string, unknown>): string {
   const s = newSeries(typed || o.idea.split(/\s+/).slice(0, 5).join(" "), o.episodes, length, String(q.aspect ?? "") || kind.aspect, kind.id);
   const writing = String(q.writing || s.providers.writing);
   if (writing === "mock") throw new Error("Pick Claude Code or Codex as the writer: the practice writer cannot invent a story.");
-  W.saveSeries({ ...s, brief: o.idea, providers: { ...s.providers, writing, video: o.video === "none" || o.video === "paste" ? s.providers.video : o.video } });
+  const genre = String(q.genre ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  W.saveSeries({ ...s, ...(genre && { genre }), brief: o.idea, providers: { ...s.providers, writing, video: o.video === "none" || o.video === "paste" ? s.providers.video : o.video } });
   start(s.id, o, !typed);
   return s.id;
 }

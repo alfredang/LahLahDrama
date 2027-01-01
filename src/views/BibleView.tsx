@@ -1,4 +1,5 @@
 // Story and characters (the course's series bible): logline in four parts, format sheet, characters, locations and the look.
+import { GENRES } from "../../shared/genres";
 import { useEffect, useState } from "react";
 import { Unit, kindOf } from "../../shared/kinds";
 import type { Character, FormatSheet, Location, Series } from "../../shared/types";
@@ -82,7 +83,8 @@ export function BibleView({ view, onSaved }: { view: SeriesView; onSaved: (v: Se
             <Text value={s.client} onChange={(v) => up({ client: v })} />
           </Field>
           <Field label="Genre" hint="e.g. workplace drama, family secret, revenge, romance">
-            <Text value={s.genre ?? ""} onChange={(v) => up({ genre: v })} />
+            <input list="genre-list" value={s.genre ?? ""} onChange={(e) => up({ genre: e.target.value })} />
+            <datalist id="genre-list">{GENRES.map((g) => <option key={g.id} value={g.name} />)}</datalist>
           </Field>
           <Field label="Shape" hint="Prompts and pictures you make from now on use this shape. Clips you already have keep theirs.">
             <ShapeSelect value={s.format.aspect_ratio} onChange={(v) => up({ format: { ...s.format, aspect_ratio: v, resolution: resolutionOf(shapeOf(v)) } })} />

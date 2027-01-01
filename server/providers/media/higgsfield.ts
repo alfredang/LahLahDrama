@@ -127,20 +127,3 @@ export const seedanceOnHiggsfield = make(
 );
 export const higgsfieldImage = make("higgsfield", "Higgsfield image", ["image"], "Character sheets and backplates through the Higgsfield CLI (gpt_image_2_6 by default). Cost quotes checked; no paid job was run during the build.");
 export const higgsfieldVoice = make("higgsfield", "Higgsfield voice", ["voice"], "Text to speech through the Higgsfield CLI (text2speech_v2). Needs a voice id per character. Not run during the build.");
-
-// Seedance straight from its maker (BytePlus ModelArk / Volcengine Ark), without Higgsfield.
-// STUB: listed so the gap is visible. Neither the endpoint nor a Seedance 2.5 model id was verified,
-// so nothing is sent. Use "Seedance 2.5 on Higgsfield" instead.
-export const seedanceArkStub: MediaProvider = {
-  id: "seedance-ark",
-  label: "Seedance 2.5 direct API (not built yet)",
-  kinds: ["video"],
-  paid: true,
-  status: "stub",
-  note: "Placeholder only. The direct ModelArk endpoint and model id were not verified, so this provider refuses to run.",
-  available: async () => false,
-  estimate: async () => null,
-  generate: async () => {
-    throw new Error("The direct Seedance API is not built yet. Use Seedance 2.5 on Higgsfield.");
-  },
-};

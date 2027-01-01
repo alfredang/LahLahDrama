@@ -1,7 +1,9 @@
 // The shell, laid out like LahLah Video: top bar, AI assistant on the far left, the studio tabs,
 // the workspace, and the episode's shots along the bottom.
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { findGenre } from "../shared/genres";
 import { KINDS, Unit, findKind, kindOf } from "../shared/kinds";
+import { GenrePick } from "./GenrePick";
 import { framingWord } from "../shared/plain";
 import type { Episode } from "../shared/types";
 import { AutopilotBar, GenerateDialog } from "./Autopilot";
@@ -16,29 +18,31 @@ import { BibleView } from "./views/BibleView";
 import { CheckView } from "./views/CheckView";
 import { EpisodeView } from "./views/EpisodeView";
 import { ExportFlow } from "./views/ExportFlow";
+import { FlowView } from "./views/FlowView";
+import { PlatformsView } from "./views/PlatformsView";
 import { PromptsView } from "./views/PromptsView";
 import { SeasonView } from "./views/SeasonView";
 import { SetsView } from "./views/SetsView";
 import { SettingsView } from "./views/SettingsView";
 import { StoryboardView } from "./views/StoryboardView";
 
-type Tab = "episodes" | "characters" | "locations" | "scripts" | "shots" | "storyboard" | "prompts" | "check" | "film" | "post" | "settings";
+type Tab = "flow" | "platforms" | "episodes" | "characters" | "locations" | "scripts" | "shots" | "storyboard" | "prompts" | "check" | "film" | "post" | "settings";
 // The three stages of making a video, in the order the work is done.
 const STAGES: { name: string; tabs: [Tab & IconName, string][] }[] = [
   { name: "1 Pre-Production", tabs: [["episodes", "Episodes"], ["characters", "Character Set"], ["locations", "Location Set"], ["scripts", "Scripts"], ["shots", "Shots"], ["storyboard", "Storyboard"], ["prompts", "Prompts"], ["check", "Pre-Production check"]] },
-  { name: "2 Production", tabs: [["film", "Film the shots"]] },
+  { name: "2 Production", tabs: [["film", "Film the shots"], ["platforms", "Video platforms"]] },
   { name: "3 Post-Production", tabs: [["post", "Edit and publish"]] },
 ];
 type Sub = "season" | "bible";
 const readHash = () => {
   const q = new URLSearchParams(window.location.hash.slice(1));
   const old = q.get("v") === "export"; // links from before the three stages: "Make the video" was a page under Episodes
-  const tab = (q.get("t") as Tab) || "episodes";
+  const tab = (q.get("t") as Tab) || "flow";
   return { id: q.get("s") ?? "", tab: old && tab === "episodes" ? ("film" as Tab) : tab, ep: Number(q.get("ep")) || 1, sub: q.get("v") === "bible" ? "bible" : ("season" as Sub) };
 };
 const EPISODE_STEPS: Partial<Record<Tab, number[]>> = { scripts: [0, 1], shots: [2] };
-const PER_EPISODE: Tab[] = ["scripts", "shots", "storyboard", "prompts", "check", "film", "post"];
-const NEW = { title: "", kind: KINDS[0].id as string, episodes: 12, length: 60, aspect: "9:16" };
+const PER_EPISODE: Tab[] = ["flow", "scripts", "shots", "storyboard", "prompts", "check", "film", "post"];
+const NEW = { title: "", genre: "", kind: KINDS[0].id as string, episodes: 12, length: 60, aspect: "9:16" };
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null);
@@ -189,6 +193,9 @@ export function App() {
 
         <nav className="panel studio" aria-label="Studio">
           <div className="studio-tabs">
+            <button aria-current={nav.tab === "flow" ? "page" : undefined} className={`flow-tab${nav.tab === "flow" ? " on" : ""}`} onClick={() => go({ tab: "flow" })}>
+              <Icon name="flow" size={16} /> Story flow
+            </button>
             {STAGES.map((stage) => (
               <section key={stage.name} aria-label={stage.name}>
                 <h2 className={stage.tabs.some(([key]) => key === nav.tab) ? "on" : ""}>{stage.name}</h2>
@@ -233,6 +240,8 @@ export function App() {
           )}
           <Status a={a} />
 
+          {nav.tab === "flow" && <FlowView key={`flow-${id}`} view={view} ep={nav.ep} rev={rev} onSelect={(n) => go({ ep: n })} onGo={(to) => go({ tab: to.tab as Tab, ...(to.ep && { ep: to.ep }), ...(to.sub && { sub: to.sub }) })} />}
+          {nav.tab === "platforms" && <PlatformsView key={`platforms-${id}`} state={state} view={view} onSaved={saved} onState={loadState} onGo={(tab) => go({ tab })} />}
           {nav.tab === "episodes" && nav.sub === "season" && <SeasonView key={`${id}-${rev}`} view={view} onSaved={saved} onOpen={(n) => go({ tab: "scripts", ep: n })} />}
           {nav.tab === "episodes" && nav.sub === "bible" && (
             <>
@@ -291,7 +300,7 @@ export function App() {
       )}
       {creating && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label="New project">
-          <form className="dialog" onSubmit={(e) => { e.preventDefault(); a.run("Creating", async () => { const r = await api.newSeries(draft.title, draft.episodes, draft.length, draft.aspect, draft.kind); await loadState(); setCreating(false); setDraft(NEW); go({ id: r.id, tab: "episodes", sub: "bible", ep: 1 }); }); }}>
+          <form className="dialog generate" onSubmit={(e) => { e.preventDefault(); a.run("Creating", async () => { const r = await api.newSeries(draft.title, draft.episodes, draft.length, draft.aspect, draft.kind, findGenre(draft.genre)?.name ?? ""); await loadState(); setCreating(false); setDraft(NEW); go({ id: r.id, tab: "episodes", sub: "bible", ep: 1 }); }); }}>
             <h3>New project</h3>
             <label>What are you making?
               <select value={draft.kind} onChange={(e) => { const k = findKind(e.target.value); setDraft({ ...draft, kind: k.id, episodes: k.count, length: k.length, aspect: k.aspect }); }}>
@@ -299,6 +308,7 @@ export function App() {
               </select>
             </label>
             <p className="hint">{findKind(draft.kind).about}</p>
+            <GenrePick value={draft.genre} onGenre={(genre) => setDraft({ ...draft, genre })} />
             <input autoFocus className="text-field" placeholder="Title" aria-label="Title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
             <label>{findKind(draft.kind).unit === "episode" ? "Episodes" : "Videos"} <input type="number" min={1} max={100} value={draft.episodes} onChange={(e) => setDraft({ ...draft, episodes: Number(e.target.value) })} /></label>
             <label>Seconds each <input type="number" min={findKind(draft.kind).range[0]} max={findKind(draft.kind).range[1]} value={draft.length} onChange={(e) => setDraft({ ...draft, length: Number(e.target.value) })} /></label>

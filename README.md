@@ -38,12 +38,16 @@ Your series are kept in a folder called `LahLah Drama` in your home folder. The 
 
 ## Three stages
 
-**LahLah Drama → Meta Muse, Higgsfield or ChatGPT → LahLah Video → YouTube, TikTok or Instagram.** The left panel follows the same order.
+**LahLah Drama → a video site (Meta Muse, Higgsfield, Kling, ChatGPT and others) → LahLah Video → YouTube, TikTok or Instagram.** The left panel follows the same order, and **Story flow** above it shows the whole series as one map.
+
+![Story flow: the story, the Character Set and the Location Set, then one card per episode, then filming and LahLah Video](screenshot-flow.png)
+
+On the map, each episode card shows its storyboard frames, who is in it, where it happens, how tense it is and which step comes next. Choose a card to see its steps and shots underneath. Point at a person or a place to see the episodes they appear in. Drag the background to move, and use −, + and **Fit** to zoom.
 
 | Stage | Pages | What you leave with |
 |---|---|---|
 | **1 Pre-Production** | Episodes, Character Set, Location Set, Scripts, Shots, Storyboard, Prompts, Pre-Production check | A prompt for every shot, and the pictures that go with it |
-| **2 Production** | Film the shots | One clip per shot, back in the app |
+| **2 Production** | Film the shots, Video platforms | One clip per shot, back in the app |
 | **3 Post-Production** | Edit and publish | The edit, open in LahLah Video |
 
 ### 1 Pre-Production
@@ -64,7 +68,7 @@ Your series are kept in a folder called `LahLah Drama` in your home folder. The 
 
 ### 2 Production
 
-1. Open **Film the shots** and choose **Meta Muse**, **Higgsfield** or **ChatGPT**. You need only one.
+1. Open **Film the shots** and choose a site: Meta Muse, Higgsfield, ChatGPT, Kling, OpenArt, Akool, HeyGen, Runway, Luma, Pika, Hailuo, Google Flow, PixVerse, Vidu or Dreamina. You need only one. Every site gets the same prompts and pictures.
 2. Press **Download everything for Muse** (the button names your tool). The ZIP goes to your Downloads folder with the prompts, the character set, the location set and the storyboard. `stills-epNN.txt` has the shots you do not film, and `picture-set-prompts.txt` the prompt behind each picture. Unzip it and open `START-HERE.txt`.
 3. For each shot, attach the pictures in order, Image 1 first, then paste the prompt.
 4. Save each clip under the name beside its prompt (`ep01-shot-02.mp4`), then add them all at once with **Choose clips**. A clip with another name asks you which shot it is.
@@ -73,7 +77,16 @@ Your series are kept in a folder called `LahLah Drama` in your home folder. The 
 
 **ChatGPT** gets the whole project in one ZIP, and a message to paste with it. It can make clips only if your account has a video app connected. If not, it checks the story and improves the prompts, and you film them in Muse or Higgsfield.
 
-All three are done by hand, because this app cannot sign in to them for you. The ZIPs were checked as files; they have not been run through a Muse, Higgsfield or ChatGPT account. Each tool limits or charges for clips, so try one first.
+Filming by hand works on every site, because this app cannot sign in to them for you. The ZIPs were checked as files; they have not been run through an account on any of these sites. Each site limits or charges for clips, so try one first.
+
+#### Film from this app, with your own key
+
+**Video platforms** lists the sites that can be reached with an API key: Kling, HeyGen, OpenArt, Runway, Luma, Hailuo (MiniMax), Google Gemini, fal.ai, Vidu, PixVerse and Seedance on BytePlus. Paste your key, type what one second of video costs on your plan, and press **Use for this series**. The app then sends each prompt with its character picture and brings the clip back.
+
+- **None of these eleven has been run with a real key.** Each was written from the site's own API pages on 1 Jan 2027 and tested against a stand-in server. Film **one** shot first.
+- The app cannot read a site's prices, so it works out the cost from the figure you type. With no figure, nothing is sent.
+- Keys are kept in `~/.config/lahlah-drama/keys.env` (on Windows `%APPDATA%\lahlah-drama\keys.env`), readable only by you, outside every series folder. The app never shows a saved key again.
+- **Akool** and **Pika** are by hand only: their APIs take pictures from a public web address, and this app keeps your pictures on your computer. **Sora** is not listed: OpenAI closed its video API in September 2026.
 
 ### 3 Post-Production
 
@@ -83,6 +96,7 @@ All three are done by hand, because this app cannot sign in to them for you. The
 
 ## What you can do
 
+- **Start from a genre.** Thirty genres, each with three ready scenarios, in **Generate series** and **New project**: hidden identity, revenge, contract marriage, time loop, legal, medical, horror, martial arts, sports and more.
 - **Generate a series from one idea.** Press **Generate series**, type a rough storyline and choose how many episodes. The app writes the characters, episodes, scenes, scripts, shots, storyboard and prompts, then makes the video. You can stop and resume it.
 - **Make other videos too.** Press **New project** and answer **What are you making?** Micro drama series (the default), Advert, Explainer or training video, Short film, or Social video. The other four start with their own length and shape, and drop the rules that only fit a series.
 - **Ask Claude Code or Codex** in the left panel to change anything in the series. Undo takes the last change back.
@@ -220,11 +234,11 @@ Choose the tool for each step in **AI tools and spending limits**. Nothing is re
 | Image, video, voice | **Practice pictures and clips** | SVG stills, ffmpeg clips with the shot number and safe-zone bands, WAV tones | **Tested end to end** |
 | Image | **Codex** | The image tool built into `codex exec`. About a minute a picture, on your ChatGPT plan | **Run live**: every picture in The Last Cup |
 | Video | **Higgsfield MCP** | Claude Code calls `https://mcp.higgsfield.ai/mcp`. Connect it once in **AI tools and spending limits**. Quotes come from the Higgsfield CLI | **Run live** on the four filmed shots of The Kueh Heiress, Episode 1: 4 to 10 seconds at 480p, about 90 seconds each to make, 87 credits as quoted |
-| Video | **Meta Muse, Higgsfield or ChatGPT, by hand** | The ZIP, or **Copy prompt** on a card, then add the finished clips | The app cannot see their cost or limits |
+| Video | **Kling, HeyGen, OpenArt, Runway, Luma, Hailuo, Gemini, fal.ai, Vidu, PixVerse, Seedance on BytePlus** | Each site's own API, with your key from **Video platforms** | **Unverified**: written from the API pages read on 1 Jan 2027 and tested with a stand-in server. No real job run |
+| Video | **Any of fifteen sites, by hand** | The ZIP, or **Copy prompt** on a card, then add the finished clips | The app cannot see their cost or limits |
 | Video | **Seedance 2.5 on Higgsfield** | Higgsfield CLI: `higgsfield generate create seedance_2_5 --prompt ... --aspect_ratio 9:16 --duration N --resolution 720p --mode omni_reference --image-references <sheet> <backplate> --wait --json` | Model id, params and cost quotes **checked** with read-only commands. **No job run**: see below |
 | Image | **Higgsfield image** | Higgsfield CLI, `gpt_image_2_6` by default | Model id and cost quote checked. **No job run** |
 | Voice | **Higgsfield voice** | Higgsfield CLI, `text2speech_v2`; needs a voice id per character from `higgsfield voices list` | **Unverified**: not run |
-| Video | **Seedance 2.5 direct API** | BytePlus ModelArk, without Higgsfield | **Stub**: not built. It refuses to run |
 
 ### What "checked" means for Higgsfield and Seedance 2.5
 
@@ -242,13 +256,14 @@ Higgsfield needs PNG, JPG or WebP references. The mock character sheets are SVG 
 
 - **Claude Code or Codex**: install it and sign in as usual. LahLah Drama finds it on your PATH and holds no key.
 - **Higgsfield and Seedance 2.5**: install the Higgsfield CLI, run `higgsfield auth login`, then switch on **Allow paid tools** in the app.
-- **API keys**: copy `.env.example` to `.env` and fill in only what you use. `.env` is git-ignored.
+- **Video site keys**: paste them under **Video platforms**. They can also go in `.env`.
+- **Other API keys**: copy `.env.example` to `.env` and fill in only what you use. `.env` is git-ignored.
 
 This is the same route LahLah Video uses: Higgsfield is reached with the learner's own sign-in, never a key held by the app, and clips move between the tools through the `lahlah-edit/1` hand-off file.
 
 ## Safeguards
 
-- **Keys** are read from your environment or from the git-ignored `.env`, and kept in memory. They are never written into a series folder, never sent to the browser, and scrubbed from log lines.
+- **Keys** are read from your environment, the git-ignored `.env`, or the keys file that **Video platforms** writes outside your series folder. They are never written into a series folder, never sent to the browser, and scrubbed from log lines.
 - **Paid tools are off by default.** While they are off, a paid image, video or voice tool is not contacted at all, not even for a quote.
 - **You see the cost before every batch**, job by job, and confirm it. If the batch changes after you looked, it will not run.
 - **Caps per run**: 12 jobs and 100 credits by default. Change them in the app, or with `LAHLAH_MAX_JOBS_PER_RUN` and `LAHLAH_MAX_CREDITS_PER_RUN`.
@@ -262,7 +277,7 @@ This is the same route LahLah Video uses: Higgsfield is reached with the learner
 - The Pre-Production Pack's font has Latin letters and Chinese. Other scripts show as a question mark, and the app says so.
 - A prompt can take two pictures: the person, then the place. A prop has no picture of its own; describe it in the shot, or show it in the place picture.
 - Only four paid shots have been made, one at a time through the Higgsfield MCP at 480p. 720p and a whole batch in one run are untried. The two APIs and the Higgsfield CLI adapters are built but untested on a live job.
-- The direct Seedance API is a stub.
+- The eleven key-connected video sites have never been run with a real key. Expect the first shot on each to need a fix.
 - The practice writer writes sample text, not a story. Its episode rows are marked `DRAFT:` and are there to be rewritten.
 - There is no in-app video editor. The rough cut is a preview; finish in LahLah Video or CapCut.
 - A clip that is shorter than its shot leaves the captions after it early. Each prompt asks for its length; check the clip you get.

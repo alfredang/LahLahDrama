@@ -1,5 +1,6 @@
 import type { ProviderInfo } from "../../shared/types";
-import { higgsfieldImage, higgsfieldVoice, seedanceArkStub, seedanceOnHiggsfield } from "./media/higgsfield";
+import { higgsfieldImage, higgsfieldVoice, seedanceOnHiggsfield } from "./media/higgsfield";
+import { REST_VIDEO } from "./media/restSites";
 import { higgsfieldMcp } from "./media/higgsfieldMcp";
 import { mockMedia } from "./media/mock";
 import { codexImage } from "./media/codexImage";
@@ -13,7 +14,7 @@ import { openaiApi } from "./writing/openaiApi";
 export const WRITERS: WritingProvider[] = [mockWriter, claudeCode, codexCli, anthropicApi, openaiApi];
 export const MEDIA: Record<"image" | "video" | "voice", MediaProvider[]> = {
   image: [mockMedia, codexImage, higgsfieldImage],
-  video: [mockMedia, higgsfieldMcp, seedanceOnHiggsfield, seedanceArkStub],
+  video: [mockMedia, higgsfieldMcp, seedanceOnHiggsfield, ...REST_VIDEO],
   voice: [mockMedia, higgsfieldVoice],
 };
 

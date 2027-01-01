@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { KINDS, findKind } from "../shared/kinds";
 import type { AutopilotRun, ProviderInfo } from "../shared/types";
 import { api } from "./api";
+import { findGenre } from "../shared/genres";
+import { GenrePick } from "./GenrePick";
 import { ShapeSelect, Status, useAction } from "./ui";
 
 export function GenerateDialog({ providers, onClose, onStarted }: { providers: ProviderInfo[]; onClose: () => void; onStarted: (id: string) => Promise<void> }) {
   const has = (kind: ProviderInfo["kind"], id: string) => !!providers.find((p) => p.kind === kind && p.id === id)?.available;
-  const [q, setQ] = useState({ kind: KINDS[0].id as string, idea: "", title: "", episodes: 6, produce: 6, length: 60, aspect: "9:16", writing: has("writing", "claude-code") ? "claude-code" : "codex", sheets: has("image", "codex-image"), frames: false, video: "none", allow_paid: false });
+  const [q, setQ] = useState({ kind: KINDS[0].id as string, genre: "", idea: "", title: "", episodes: 6, produce: 6, length: 60, aspect: "9:16", writing: has("writing", "claude-code") ? "claude-code" : "codex", sheets: has("image", "codex-image"), frames: false, video: "none", allow_paid: false });
   const a = useAction();
   const set = (patch: Partial<typeof q>) => setQ((x) => ({ ...x, ...patch }));
   const kind = findKind(q.kind);
@@ -16,7 +18,7 @@ export function GenerateDialog({ providers, onClose, onStarted }: { providers: P
   const noWriter = !has("writing", "claude-code") && !has("writing", "codex");
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Generate a series">
-      <form className="dialog generate" onSubmit={(e) => { e.preventDefault(); a.run("Starting", async () => onStarted((await api.autopilot(q)).id)); }}>
+      <form className="dialog generate" onSubmit={(e) => { e.preventDefault(); a.run("Starting", async () => onStarted((await api.autopilot({ ...q, genre: findGenre(q.genre)?.name ?? "" })).id)); }}>
         <h3>Generate a series</h3>
         <p className="muted">Describe the story. The app writes the characters, episodes, scenes, script, shots, storyboard and prompts, then makes the video.</p>
         <label>What are you making?
@@ -24,7 +26,8 @@ export function GenerateDialog({ providers, onClose, onStarted }: { providers: P
             {KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
           </select>
         </label>
-        <textarea autoFocus rows={5} value={q.idea} aria-label="Your storyline" placeholder="Your rough storyline, e.g. A hawker's daughter comes home to save her father's stall and finds out who has been paying his rent for ten years." onChange={(e) => set({ idea: e.target.value })} />
+        <GenrePick value={q.genre} idea={q.idea} onGenre={(genre) => set({ genre })} onScenario={(idea) => set({ idea })} />
+        <textarea autoFocus rows={4} value={q.idea} aria-label="Your storyline" placeholder="Your rough storyline, e.g. A hawker's daughter comes home to save her father's stall and finds out who has been paying his rent for ten years." onChange={(e) => set({ idea: e.target.value })} />
         <div className="gen-grid">
           <label>{kind.unit === "episode" ? "Episodes" : "Videos"} <input type="number" min={1} max={100} value={q.episodes} onChange={(e) => { const v = Number(e.target.value); set({ episodes: v, produce: v }); }} /></label>
           <label>Write in full now <input type="number" min={1} max={q.episodes} value={q.produce} onChange={(e) => set({ produce: Number(e.target.value) })} /></label>

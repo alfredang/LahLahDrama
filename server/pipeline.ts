@@ -418,7 +418,7 @@ export async function estimate(id: string, n: number, scope: Scope, only?: strin
   if (!jobs.length) blocked = "Nothing to generate: every item in this batch already has a version.";
   else if (jobs.length > settings.max_jobs_per_run) blocked ||= `This batch has ${jobs.length} jobs. The cap is ${settings.max_jobs_per_run} per run: generate fewer shots, or raise the cap in Settings.`;
   else if (paid && !settings.allow_paid) blocked ||= "Paid generation is switched off. Switch it on in Settings when you are ready to spend credits.";
-  else if (paid && unknown) blocked ||= "The provider could not quote a cost for this batch, so it will not run. Check that you are signed in to the provider.";
+  else if (paid && unknown) blocked ||= "The provider could not quote a cost for this batch, so it will not run. Check that you are signed in to the provider. For a site connected with your own key, enter what one second costs there under Video platforms.";
   else if (paid && total > settings.max_credits_per_run) blocked ||= `This batch costs about ${total} credits. The cap is ${settings.max_credits_per_run} per run.`;
   return {
     token: tokenFor(jobs, total), jobs: jobs.map(({ kind, target, provider, seconds, credits, note }) => ({ kind, target, provider, seconds, credits, note })), ...(later && { later }),

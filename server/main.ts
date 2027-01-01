@@ -6,10 +6,11 @@ import http from "node:http";
 import path from "node:path";
 import { ROOT, loadDotEnv, log } from "./env";
 import { handle } from "./api";
+import { loadKeys } from "./keys";
 import { seedInterview, seedSample } from "./sample";
 import { home } from "./workspace";
 
-const loaded = loadDotEnv();
+const loaded = [...loadDotEnv(), ...loadKeys()];
 const prod = process.argv.includes("--prod");
 const HOST = "127.0.0.1";
 const wanted = Number(process.env.PORT) || 4747;
@@ -82,7 +83,7 @@ async function main() {
     server.listen(port, HOST, () => {
       log(`\nLahLah Drama is running: http://localhost:${port}`);
       log(`Series folder: ${home()}`);
-      if (loaded.length) log(`Read from .env: ${loaded.join(", ")} (names only; values stay in memory)`);
+      if (loaded.length) log(`Read from .env and your saved connections: ${loaded.join(", ")} (names only; values stay in memory)`);
       log("Press Ctrl+C to stop.\n");
     });
   };

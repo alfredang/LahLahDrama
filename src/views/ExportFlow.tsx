@@ -119,9 +119,9 @@ export function ExportFlow({ stage, series, n, onChanged, onGo }: { stage: "film
                 <span className="n">2</span>
                 <div>
                   <h3>Film one clip per shot</h3>
-                  <p className="muted">All three tools get the same prompts and pictures. Choose the one you have.</p>
+                  <p className="muted">Every site gets the same prompts and pictures. Choose the one you have.</p>
                 </div>
-                <ToolPick value={toolId} onChange={setTool} />
+                <ToolPick chips value={toolId} onChange={setTool} />
                 <div className="more">
                   <ol className="how">
                     <li>Press Download everything for {tool.short}. The ZIP has the prompts, the character set, the location set and the storyboard.{toolId !== "chatgpt" && " Unzip it."}</li>

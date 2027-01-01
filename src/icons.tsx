@@ -1,4 +1,6 @@
 const PATHS = {
+  flow: "M3 6h5v5H3zM16 4h5v5h-5zM16 15h5v5h-5zM8 8.5h3c2 0 2-2 5-2M8 8.5h3c2 0 2 9 5 9",
+  platforms: "M4 6h16v9H4zM9 19h6M12 15v4M10 8.5l4 2-4 2z",
   episodes: "M4 5h16v14H4zM4 9h16M8 5v4M16 5v4M10 12l5 2.5-5 2.5z",
   storyboard: "M3 4h8v7H3zM13 4h8v7h-8zM3 13h8v7H3zM13 13h8v7h-8z",
   characters: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1-4 4.5-5 8-5s7 1 8 5",

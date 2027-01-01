@@ -11,6 +11,9 @@ const controlFile = () =>
   process.env.LAHLAH_VIDEO_CONTROL ||
   (process.platform === "win32" ? path.join(process.env.APPDATA ?? "", APP_ID, "control.json") : path.join(os.homedir(), "Library", "Application Support", APP_ID, "control.json"));
 
+/** Where a learner gets LahLah Video when this computer does not have it. */
+export const VIDEO_DOWNLOAD = "https://github.com/alfredang/LahLahVideo/releases/latest";
+
 interface Status {
   project?: { name?: string; path?: string | null; unsavedChanges?: boolean; clips?: number };
 }
@@ -52,4 +55,15 @@ export async function openInVideo(file: string, title: string, replace: boolean)
   await call("POST", "/v1/handoff", { path: file }, 120_000);
   if (process.platform === "darwin" && !process.env.LAHLAH_VIDEO_CONTROL) await run("open", ["-b", APP_ID], { timeoutMs: 10_000 }); // bring it to the front
   return { opened: true };
+}
+
+/** Is the editor on this computer, and is it answering? Nothing is started and nothing is changed. */
+export async function videoStatus(): Promise<{ installed: boolean; running: boolean; project: string; download: string }> {
+  const s = await call<Status>("GET", "/v1/status", undefined, 2_000).catch(() => null);
+  let installed = !!s || fs.existsSync(controlFile());
+  if (!installed && !process.env.LAHLAH_VIDEO_CONTROL) {
+    if (process.platform === "darwin") installed = ["/Applications", path.join(os.homedir(), "Applications")].some((d) => fs.existsSync(path.join(d, "LahLah Video.app")));
+    else if (process.platform === "win32") installed = fs.existsSync(path.join(process.env.LOCALAPPDATA ?? "", "LahLah Video"));
+  }
+  return { installed, running: !!s, project: s?.project?.clips ? s.project.name || "Untitled" : "", download: VIDEO_DOWNLOAD };
 }

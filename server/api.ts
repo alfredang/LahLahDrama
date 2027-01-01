@@ -10,11 +10,14 @@ import type { ArcEpisode, Continuity, EdlRow, PromptLogRow, PromptParts, Script,
 import { KINDS, findKind } from "../shared/kinds";
 import { filmShots, promptsText, stillShots } from "../shared/prompt";
 import { preProduction } from "../shared/readiness";
-import { madeWith, toolInfo } from "../shared/tools";
+import { FILM_TOOLS, madeWith, toolInfo } from "../shared/tools";
+import { flowEpisode } from "../shared/flow";
+import { PLATFORMS } from "../shared/platforms";
 import { findShape, resolutionOf, shapeOf } from "../shared/frame";
 import { redact } from "./env";
 import { editTitle, exportPack, joinPacks } from "./exportPack";
-import { openInVideo } from "./lahlahVideo";
+import { VIDEO_DOWNLOAD, openInVideo, videoStatus } from "./lahlahVideo";
+import { connections, saveConnection } from "./keys";
 import { filmPack, missingFor, onDisk } from "./filmPack";
 import { prePack } from "./prePack";
 import { assetPack } from "./assetPack";
@@ -83,7 +86,7 @@ async function pictureBody(req: IncomingMessage): Promise<{ ext: string; data: B
   throw new HttpError(400, "That file is not a PNG, JPEG or WebP picture.");
 }
 /** Pages the app may open in the browser. A fixed list, so a request can never open anything else. */
-const SITES: Record<string, string> = { gemini: "https://gemini.google.com/app", meta: "https://www.meta.ai/", chatgpt: "https://chatgpt.com/", higgsfield: "https://higgsfield.ai/" };
+const SITES: Record<string, string> = { gemini: "https://gemini.google.com/app", "lahlah-video": VIDEO_DOWNLOAD, ...Object.fromEntries(FILM_TOOLS.map((t) => [t.id, t.site])), ...Object.fromEntries(PLATFORMS.map((p) => [`keys-${p.id}`, p.keys_page])) };
 const showInFinder = async (file: string) => void (process.platform === "darwin" && !process.env.LAHLAH_DOWNLOADS && (await run("open", ["-R", file], { timeoutMs: 10_000 })));
 const openOutside = (target: string) => run(process.platform === "win32" ? "explorer" : process.platform === "darwin" ? "open" : "xdg-open", [target], { timeoutMs: 10_000 });
 
@@ -200,6 +203,15 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
       if (!inApp) await openOutside(SITES[id]);
       return json({ ok: true }), true;
     }
+    if (a === "video-app" && method === "GET") return json(await videoStatus()), true;
+    if (a === "connections" && !id && method === "GET") return json({ platforms: connections() }), true;
+    if (a === "connections" && id && method === "PUT") {
+      // Keys are typed into this app's own page only, and are never sent back.
+      const origin = req.headers.origin;
+      if (origin && new URL(origin).host !== req.headers.host) throw new HttpError(403, "Not allowed.");
+      saveConnection(id, await body(req));
+      return json({ platforms: connections() }), true;
+    }
     if (a === "higgsfield" && id === "login" && method === "POST") return json({ ok: await mcpLogin() }), true;
     if (a === "autopilot" && !id && method === "POST") {
       const q = await body(req);
@@ -213,6 +225,8 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
       if (!title) throw new HttpError(400, "Give the series a title.");
       const kind = findKind(q.kind);
       const s = newSeries(title, clamp(q.episodes, 1, 100, kind === KINDS[0] ? 6 : kind.count), clamp(q.length, ...kind.range, kind.length), String(q.aspect ?? "") || kind.aspect, kind.id);
+      const genre = String(q.genre ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+      if (genre) W.saveSeries({ ...s, genre });
       return json({ id: s.id }), true;
     }
     if (a !== "series" || !id) throw new HttpError(404, "Not found.");
@@ -274,6 +288,11 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
       }
       const edit = ready.length > 1 ? joinPacks(id, ready) : { file, title: editTitle(W.loadSeries(id), W.loadEpisode(id, ready[0])) };
       return json({ ...(await openInVideo(edit.file, edit.title, q.replace === true)), title: edit.title, episodes: ready, notes }), true;
+    }
+    if (b === "flow" && method === "GET") {
+      const real = (rel: string) => /\.(png|jpe?g|webp)$/i.test(rel) && fs.existsSync(W.inside(id, rel));
+      const s = W.loadSeries(id);
+      return json({ episodes: W.loadSeason(id).episodes.map((arc) => flowEpisode(s, arc, W.loadEpisode(id, arc.n), real)) }), true;
     }
     if (b === "ready" && method === "GET") {
       const real = (rel: string) => /\.(png|jpe?g|webp)$/i.test(rel) && fs.existsSync(W.inside(id, rel));

@@ -1,3 +1,4 @@
+import type { FlowEpisode } from "../shared/flow";
 import type { FilmShot, StillShot } from "../shared/prompt";
 import type { ReadyRow } from "../shared/readiness";
 import type { FilmTool } from "../shared/tools";
@@ -41,6 +42,27 @@ export interface Ready {
   episodes: { n: number; title: string; missing: string[]; frames: { have: number; of: number }; clips: { have: number; of: number }; film: { shot: number; label: string }[] }[];
 }
 
+/** Is LahLah Video, the editor, on this computer? */
+export interface VideoApp {
+  installed: boolean;
+  running: boolean;
+  project: string;
+  download: string;
+}
+/** A video site this app can film through with your own key. The key itself never comes back. */
+export interface Connection {
+  id: string;
+  name: string;
+  best: string;
+  provider: string; // the id to choose under Video
+  keys: { env: string; label: string; has: boolean }[];
+  connected: boolean;
+  rate: number; // what you say one second of video costs there; 0 = not set
+  unit: string; // "credits", "US$"
+  status: "verified" | "unverified" | "stub";
+  note: string;
+}
+
 async function call<T>(method: string, url: string, data?: unknown): Promise<T> {
   const res = await fetch(url, { method, headers: data === undefined ? undefined : { "content-type": "application/json" }, body: data === undefined ? undefined : JSON.stringify(data) });
   const json = (await res.json().catch(() => ({ error: `The server answered ${res.status}.` }))) as T & { error?: string };
@@ -61,7 +83,7 @@ export const api = {
   state: () => call<AppState>("GET", "/api/state"),
   saveSettings: (s: Partial<Settings>) => call<Settings>("PUT", "/api/settings", s),
   resetSample: () => call<{ id: string }>("POST", "/api/sample/reset", {}),
-  newSeries: (title: string, episodes: number, length: number, aspect: string, kind: string) => call<{ id: string }>("POST", "/api/series", { title, episodes, length, aspect, kind }),
+  newSeries: (title: string, episodes: number, length: number, aspect: string, kind: string, genre = "") => call<{ id: string }>("POST", "/api/series", { title, episodes, length, aspect, kind, genre }),
   series: (id: string) => call<SeriesView>("GET", `/api/series/${id}`),
   saveSeries: (s: Series) => call<SeriesView>("PUT", `/api/series/${s.id}`, { series: s }),
   saveSeason: (id: string, season: Season) => call<SeriesView>("PUT", `/api/series/${id}/season`, season),
@@ -79,7 +101,11 @@ export const api = {
   autopilotStatus: (id: string) => call<{ run: AutopilotRun | null }>("GET", `/api/series/${id}/autopilot`),
   autopilotDo: (id: string, what: "stop" | "resume" | "film", data: unknown = {}) => call<{ run: AutopilotRun | null }>("POST", `/api/series/${id}/autopilot/${what}`, data),
   higgsfieldLogin: () => call<{ ok: boolean }>("POST", "/api/higgsfield/login", {}),
-  openSite: (site: FilmTool) => call<{ ok: boolean }>("POST", `/api/open/${site}`, {}),
+  flow: (id: string) => call<{ episodes: FlowEpisode[] }>("GET", `/api/series/${id}/flow`),
+  videoApp: () => call<VideoApp>("GET", "/api/video-app"),
+  connections: () => call<{ platforms: Connection[] }>("GET", "/api/connections"),
+  saveConnection: (id: string, data: { keys?: Record<string, string>; rate?: number; forget?: boolean }) => call<{ platforms: Connection[] }>("PUT", `/api/connections/${id}`, data),
+  openSite: (site: FilmTool | "lahlah-video" | `keys-${string}`) => call<{ ok: boolean }>("POST", `/api/open/${site}`, {}),
   /** view 0 is the main picture; 1, 2, ... are the extra views. */
   addPicture: (id: string, kind: "char" | "place", key: string, f: File, view = 0) => sendPicture<SeriesView>(`/api/series/${id}/refs/${kind}/${encodeURIComponent(key)}/picture?view=${view}`, f),
   /** A picture made by hand for one shot: it becomes the storyboard frame. */

@@ -29,12 +29,12 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
   - `types.ts` data model. `rules.ts` validation. `draft.ts` writer briefs and deterministic drafts. `prompt.ts` five-part prompts. `continuity.ts` story so far. `courseCsv.ts` course file formats.
 - `server/` plain `node:http`, no framework.
   - `main.ts` entry (127.0.0.1 only, Host and Origin checks). `api.ts` routes. `workspace.ts` all disk I/O. `pipeline.ts` the steps and the cost gate. `exportPack.ts`. `filmPack.ts` the Muse and Higgsfield ZIPs in Downloads. `assetPack.ts` the whole-project ZIP, for ChatGPT. `prePack.ts` + `pdf.ts` the Pre-Production Pack. `sample.ts` seed data. `env.ts` `.env` loading and `redact()`. `run.ts` child processes without a shell.
-  - `pack.ts` ZIP and PNG writers. `lahlahVideo.ts` the LahLah Video connector (reads its control.json; never log or return the key).
+  - `pack.ts` ZIP and PNG writers. `lahlahVideo.ts` the LahLah Video connector (reads its control.json; never log or return the key). `keys.ts` the video site keys, kept outside the workspace.
   - `sampleInterview.ts` The Last Cup, six full episodes; its pictures are in `public/samples/the-last-cup/` (Vite copies them to `dist/`, so the desktop app has them).
   - `providers/types.ts` the two interfaces. `providers/registry.ts` the list. One file per provider under `writing/` and `media/`.
   - `autopilot.ts` storyline to finished series, resumable, state in `<series>/autopilot.json`. `agent.ts` the Claude/Codex panel, with one-step undo. `studio.ts` bible, reference sets, storyboard, prompt polish.
 - `src-tauri/` desktop shell: runs the bun-compiled server on a free port. Series live in `~/LahLah Drama`.
-- `src/` React app. `App.tsx` shell, the three numbered stages (`STAGES`) and hash routing. `tool.ts` the chosen film tool. `AgentPanel.tsx`, `Autopilot.tsx`. `views/` Bible, Season, Sets (Character Set and Location Set), Episode (outline, script, shots, results, edit list), Storyboard, Prompts + PromptCard, Check, ExportFlow (`film` = Production, `post` = Post-Production), Settings. `ui.tsx` Grid, Checks, Field.
+- `src/` React app. `App.tsx` shell, the three numbered stages (`STAGES`) and hash routing. `tool.ts` the chosen film tool. `AgentPanel.tsx`, `Autopilot.tsx`. `views/` Bible, Season, Sets (Character Set and Location Set), Episode (outline, script, shots, results, edit list), Storyboard, Prompts + PromptCard, Check, ExportFlow (`film` = Production, `post` = Post-Production), Settings. `ui.tsx` Grid, Checks, Field. `views/FlowView.tsx` the story map (default page), `views/PlatformsView.tsx` the video sites, `GenrePick.tsx`.
 - `workspace/` the user's series. Git-ignored. Both sample series are re-created at start whenever they are missing.
 
 ## Rules to keep
@@ -69,7 +69,17 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
 - Hand-off checked with LahLah Video's own importer code and a stand-in server, not in the live app. No ZIP has been run through a Muse, Higgsfield or ChatGPT account. The reworded prompts of v0.2.0 (REFERENCES line, numbered pictures) have not been filmed.
 - New in v0.2.0 and checked in a browser at 1280x800 and 1440x900, not in the Tauri window: the stages, both picture sets with Add a picture, Prompts, the check, the PDF, project kinds. Kinds other than drama were checked with the practice writer only.
 - New in v0.2.1: a still-picture prompt for every shot that is not filmed, location extra views, **Make every missing picture**, a picture added by hand for an extra view or a storyboard frame. Checked in a headless browser at 1280x800 with the practice tools, in one Muse ZIP and in one PDF; the course checkers pass on the exported files of both samples. Not tried: the Tauri window, a real writer or image tool on the new steps, and the still prompts in any image tool.
-- Stub: Seedance direct API (`seedance-ark`).
+- Stub: none. `seedance-ark` is now a real adapter, unverified like the other ten.
+
+## State on 1 Jan 2027 (v0.4.0)
+
+- New: **Story flow** (`src/views/FlowView.tsx`, data from `shared/flow.ts` through `GET /api/series/:id/flow`), **Video platforms** (`src/views/PlatformsView.tsx`), 30 genres with scenarios (`shared/genres.ts`, `src/GenrePick.tsx`), 15 sites to film by hand (`shared/tools.ts`).
+- Eleven key-connected video adapters: one engine (`server/providers/media/rest.ts`: create, poll, download, https and host allow-list) and one spec per site (`restSites.ts`). All are `unverified`: written from each site's API pages on 1 Jan 2027 and run only against a fake `fetch` in `tests/flow.test.ts`. Do not mark one verified without a real job.
+- Their cost: no site publishes a price the app can read, so `estimate()` is seconds times the rate the learner types (`LAHLAH_RATE_<ID>`). No rate means no quote, and the cost gate refuses the batch.
+- Keys typed in the app go to `server/keys.ts`: `~/.config/lahlah-drama/keys.env`, mode 0600, outside the workspace (`LAHLAH_DRAMA_KEYS` in tests). `GET /api/connections` says only whether a key is set.
+- Akool and Pika stay by hand (their APIs need a public picture address). Sora was dropped (API closed Sep 2026).
+- Checked in a headless browser at 1280x800, light and dark, with the practice tools. 129 tests pass. Not tried: the Tauri window, and any site with a real key.
+- FlowView trap: `eps ?? []` made a new list on every render, which restarted the measuring effect until React stopped it (error 185). Keep the one shared empty list.
 
 ## Releases
 

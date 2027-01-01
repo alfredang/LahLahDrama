@@ -154,11 +154,17 @@ export const AddPicture = ({ busy, small, onPick }: { busy: boolean; small?: boo
     <input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) onPick(f); e.target.value = ""; }} />
   </label>
 );
-export const ToolPick = ({ value, onChange }: { value: FilmTool; onChange: (t: FilmTool) => void }) => (
-  <div className="seg" role="group" aria-label="Where to film">
-    {FILM_TOOLS.map((t) => <button key={t.id} className={t.id === value ? "on" : ""} aria-pressed={t.id === value} onClick={() => onChange(t.id)}>{t.name}</button>)}
-  </div>
-);
+/** Where to film by hand. `chips` shows every site as a button; without it, a menu that fits a toolbar. */
+export const ToolPick = ({ value, onChange, chips }: { value: FilmTool; onChange: (t: FilmTool) => void; chips?: boolean }) =>
+  chips ? (
+    <div className="tool-chips" role="group" aria-label="Where to film">
+      {FILM_TOOLS.map((t) => <button key={t.id} className={t.id === value ? "on" : ""} aria-pressed={t.id === value} title={t.best} onClick={() => onChange(t.id)}>{t.name}</button>)}
+    </div>
+  ) : (
+    <select aria-label="Where to film" style={{ width: "auto" }} value={value} onChange={(e) => onChange(e.target.value as FilmTool)}>
+      {FILM_TOOLS.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+    </select>
+  );
 /** Name the file, not the whole path: the folder is always Downloads. */
 export const savedAs = (file: string) => `Saved in your Downloads folder: ${file.split(/[\\/]/).pop()}.`;
 
@@ -221,6 +227,6 @@ export function Media({ src, label }: { src: string; label: string }) {
   return <img className="media" src={src} alt={label} loading="lazy" />;
 }
 
-const NAMES: Record<string, string> = { mock: "Practice (no AI)", "claude-code": "Claude Code", codex: "Codex", "codex-image": "Codex", higgsfield: "Higgsfield", "higgsfield-mcp": "Higgsfield MCP", "higgsfield-voice": "Higgsfield", "seedance-2.5": "Higgsfield (Seedance 2.5)", "seedance-ark": "Seedance direct", "anthropic-api": "Claude API", "openai-api": "OpenAI API" };
+const NAMES: Record<string, string> = { mock: "Practice (no AI)", "claude-code": "Claude Code", codex: "Codex", "codex-image": "Codex", higgsfield: "Higgsfield", "higgsfield-mcp": "Higgsfield MCP", "higgsfield-voice": "Higgsfield", "seedance-2.5": "Higgsfield (Seedance 2.5)", "seedance-ark": "Seedance direct", "kling-api": "Kling AI", "heygen-api": "HeyGen", "openart-api": "OpenArt", "runway-api": "Runway", "luma-api": "Luma", "minimax-api": "Hailuo (MiniMax)", "gemini-api": "Gemini Omni", "fal-api": "fal.ai", "vidu-api": "Vidu", "pixverse-api": "PixVerse", "anthropic-api": "Claude API", "openai-api": "OpenAI API" };
 /** The short name of a provider, as shown on buttons and menus. */
 export const writerName = (id: string) => NAMES[id] ?? id;
