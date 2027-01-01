@@ -9,11 +9,14 @@ import { GATE_WORDS, gateCount, type GateShot } from "../../shared/gate";
 import { genreOf } from "../../shared/genres";
 import { Unit, isDrama } from "../../shared/kinds";
 import { FRAMING_WORDS, HOW_WORDS, framingWord } from "../../shared/plain";
-import type { ArcEpisode, Character, Coverage, Location, Series, Shot } from "../../shared/types";
+import { scenesOf } from "../../shared/scenes";
+import type { FilmTool } from "../../shared/tools";
+import type { ArcEpisode, BatchEstimate, Character, Coverage, Location, ProviderInfo, Series, Shot } from "../../shared/types";
 import { api, type EpisodeView, type SeriesView, type StudioData, type VideoApp } from "../api";
 import { editing } from "../clipboard";
 import { Icon } from "../icons";
-import { Status, useAction } from "../ui";
+import { Status, ToolPick, savedAs, useAction } from "../ui";
+import { CostDialog } from "./EpisodeView";
 
 type Go = (to: { tab: string; ep?: number; sub?: "season" | "bible" }) => void;
 type Ask = (q: { text: string; yes: () => void; label?: string }) => void;
@@ -94,7 +97,24 @@ function Pick({ label, value, options, onSave }: { label: string; value: string;
   );
 }
 
-export function StudioView({ view, ep, rev, onSelect, onGo, onSaved, ask }: { view: SeriesView; ep: number; rev: number; onSelect: (n: number) => void; onGo: Go; onSaved: (v: SeriesView) => void; ask: Ask }) {
+/** One picture in a set or a storyboard: click it or drop a file on it to add or replace the picture. */
+function Tile({ label, src, busy, wide, onFile }: { label: string; src: string; busy: boolean; wide?: boolean; onFile: (f: File) => void }) {
+  const [over, setOver] = useState(false);
+  return (
+    <label className={`st-tile${wide ? " wide" : ""}${src ? "" : " empty"}${over ? " over" : ""}`} title={src ? "Click or drop a picture to replace it" : "Click or drop a picture to add it"}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); e.stopPropagation(); setOver(true); } }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setOver(false); const f = e.dataTransfer.files[0]; if (f && !busy) onFile(f); }}>
+      {src ? <img src={src} alt="" loading="lazy" /> : <span className="st-tile-add" aria-hidden="true">+</span>}
+      <small>{label}</small>
+      <input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ""; }} />
+    </label>
+  );
+}
+const isPictureFile = (f: File) => /^image\/(png|jpeg|webp)$/.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name);
+const isSeriesFile = (f: File) => /\.(zip|json)$/i.test(f.name);
+
+export function StudioView({ view, ep, rev, providers, onSelect, onGo, onSaved, onImported, ask }: { view: SeriesView; ep: number; rev: number; providers: ProviderInfo[]; onSelect: (n: number) => void; onGo: Go; onSaved: (v: SeriesView) => void; onImported: (id: string) => void; ask: Ask }) {
   const series = view.series;
   const rows = view.season.episodes;
   const id = series.id;
@@ -113,6 +133,10 @@ export function StudioView({ view, ep, rev, onSelect, onGo, onSaved, ask }: { vi
   const [detail, setDetail] = useState<EpisodeView | null>(null);
   const [video, setVideo] = useState<VideoApp | null>(null);
   const [tick, setTick] = useState(0);
+  const [est, setEst] = useState<{ e: BatchEstimate; n: number; scope: string; only?: string[] } | null>(null);
+  const [filmEp, setFilmEp] = useState(ep);
+  const [tool, setTool] = useState<FilmTool>("meta");
+  const [fileOver, setFileOver] = useState("");
   const scroll = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const els = useRef(new Map<string, HTMLElement>());
@@ -185,6 +209,66 @@ export function StudioView({ view, ep, rev, onSelect, onGo, onSaved, ask }: { vi
     reload();
   });
   const setRow = (n: number, patch: Partial<ArcEpisode>) => saveRows(rows.map((r) => (r.n === n ? { ...r, ...patch } : r)), "Saving");
+  // ---------------------------------------------------------------- pictures, filming, files
+  const shown = (rel: string | undefined) => (rel ? `${api.file(id, rel)}?v=${rev}-${tick}` : "");
+  const anyEp = rows.some((r) => r.n === ep) ? ep : rows[0]?.n ?? 1;
+  /** Ask what a batch makes and costs. Nothing is made until the dialog is confirmed. */
+  const quote = (n: number, scope: string, only?: string[]) => a.run("Working out what this makes and what it costs", async () => void setEst({ e: await api.estimate(id, n, scope, only), n, scope, only }));
+  const make = () => {
+    const c = est!;
+    setEst(null);
+    const film = c.scope === "shots", count = c.e.jobs.length;
+    a.run(film ? `Filming ${count} clip${count === 1 ? "" : "s"}. This can take a few minutes each` : `Drawing ${count} picture${count === 1 ? "" : "s"}`, async () => {
+      const x = await api.post(id, c.n, "generate", { scope: c.scope, only: c.only, token: c.e.token });
+      onSaved(await api.series(id));
+      reload();
+      const all = x.results ?? [], bad = all.filter((r) => !r.ok);
+      return bad.length ? `${all.length - bad.length} made, ${bad.length} failed: ${bad[0].error}` : `${all.length} made.`;
+    });
+  };
+  const addPic = (kind: "char" | "place", key: string, f: File, viewNo = 0) => {
+    if (!isPictureFile(f)) return a.setError("That file is not a PNG, JPG or WebP picture.");
+    a.run("Adding the picture", async () => { onSaved(await api.addPicture(id, kind, key, f, viewNo)); reload(); return "Picture added."; });
+  };
+  const addFrame = (n: number, shot: number, f: File) => {
+    if (!isPictureFile(f)) return a.setError("That file is not a PNG, JPG or WebP picture.");
+    a.run("Adding the picture", async () => { await api.addFrame(id, n, shot, f); reload(); return `Picture added to shot ${shot}.`; });
+  };
+  const planViews = (kind: "char" | "place", key: string) => a.run("Planning the extra views", async () => {
+    const v = await (kind === "char" ? api.generateRefSet(id, key) : api.generatePlaceSet(id, key));
+    onSaved(v);
+    reload();
+    return `Views planned${v.by ? ` by ${v.by}` : ""}. Draw them, or add your own pictures.`;
+  });
+  const exportFile = () => a.run("Packing the series into one file", async () => savedAs((await api.exportSeries(id)).file));
+  const importFile = (f: File) => {
+    if (!isSeriesFile(f)) return a.setError("Choose a file made by Export series (.zip), or a series file from the phone app (.json).");
+    a.run("Opening the series file", async () => {
+      const r = await api.importSeries(f);
+      onImported(r.id);
+      return `${r.title} was added as a new series${r.from === "phone" ? ", without pictures: the phone's file carries the words only" : ""}.`;
+    });
+  };
+  /** A file dropped on a box: a picture becomes that person's or place's main picture, a series file is opened. */
+  const dropOn = (key: string, f: File | undefined) => {
+    setFileOver("");
+    if (!f || a.busy) return;
+    if (isSeriesFile(f)) return importFile(f);
+    const kind = kindOfKey(key);
+    if (kind === "person") return addPic("char", key.slice(7), f);
+    if (kind === "place") return addPic("place", key.slice(6), f);
+    a.setError("Drop a picture on a person or a place. For one shot, drop it on that shot's frame on the right.");
+  };
+  const sendToVideo = (episodes: number[], replace = false) => a.run("Opening LahLah Video", async () => {
+    const r = await api.openInVideo(id, episodes, replace);
+    if (!r.opened) {
+      ask({ text: `LahLah Video has “${r.replaces || "Untitled"}” open. Replace it with ${series.title}?`, label: "Replace", yes: () => void sendToVideo(episodes, true) });
+      return "";
+    }
+    reload();
+    return `“${r.title}” is open in LahLah Video.${r.notes.length ? ` ${r.notes.slice(0, 2).join(" ")}` : ""}`;
+  });
+
   const setPerson = (cid: string, patch: Partial<Character>) => saveSeries({ ...series, characters: people.map((c) => (c.id === cid ? { ...c, ...patch } : c)) }, "Saving");
   const setPlace = (lid: string, patch: Partial<Location>) => saveSeries({ ...series, locations: places.map((l) => (l.id === lid ? { ...l, ...patch } : l)) }, "Saving");
   const freeId = (base: string, taken: string[]) => { let i = taken.length + 1; while (taken.includes(`${base}-${i}`)) i++; return `${base}-${i}`; };
@@ -366,7 +450,7 @@ export function StudioView({ view, ep, rev, onSelect, onGo, onSaved, ask }: { vi
   const box = (key: string, cls: string, i: number, children: ReactNode, style: CSSProperties = {}) => {
     const p = pos(key);
     return (
-      <div key={key} ref={node(key)} data-box={key} className={`st-box ${cls}${sel === key ? " on" : ""}${hot(key) ? " drop" : ""}${moved[key] ? " moving" : ""}`} style={{ left: p.x, top: p.y, width: WIDTH[kindOfKey(key)], "--i": Math.min(i, 16), ...style } as CSSProperties} onPointerDown={(e) => startMove(key, e)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && choose(key)}>
+      <div key={key} ref={node(key)} data-box={key} className={`st-box ${cls}${sel === key ? " on" : ""}${hot(key) || fileOver === key ? " drop" : ""}${moved[key] ? " moving" : ""}`} style={{ left: p.x, top: p.y, width: WIDTH[kindOfKey(key)], "--i": Math.min(i, 16), ...style } as CSSProperties} onPointerDown={(e) => startMove(key, e)} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); e.stopPropagation(); if (fileOver !== key) setFileOver(key); } }} onDragLeave={() => setFileOver("")} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); dropOn(key, e.dataTransfer.files[0]); }} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && choose(key)}>
         {children}
       </div>
     );
@@ -377,16 +461,22 @@ export function StudioView({ view, ep, rev, onSelect, onGo, onSaved, ask }: { vi
       <header className="view-head">
         <div>
           <h2>Studio</h2>
-          <p className="muted">Drag a box to move it. Click one to edit it on the right. Drag from the dot on a person or a place to {unit === "Episode" ? "an episode" : "a video"} to put them in it.</p>
+          <p className="muted">Drag a box to move it. Click one to edit it on the right. Drag from the dot on a person or a place to {unit === "Episode" ? "an episode" : "a video"} to put them in it. Drop a picture on a person or a place to add it.</p>
         </div>
         <div className="st-tools" role="toolbar" aria-label="Add to the canvas">
             <button onClick={addEpisode} disabled={!!a.busy}><Icon name="episodes" size={14} /> Add {unitWord}</button>
             <button onClick={addPerson} disabled={!!a.busy}><Icon name="characters" size={14} /> Add person</button>
             <button onClick={addPlace} disabled={!!a.busy}><Icon name="locations" size={14} /> Add place</button>
             <button onClick={tidyUp} title="Put every box back in a tidy order">Tidy up</button>
+            <button onClick={exportFile} disabled={!!a.busy} title="Save the whole series as one file in Downloads, to keep or to move to another computer">Export series</button>
+            <label className={`button${a.busy ? " off" : ""}`} title="Open a file made by Export series, or a series file from the phone app. It becomes a new series.">
+              Import series
+              <input type="file" accept=".zip,.json,application/zip,application/json" hidden disabled={!!a.busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = ""; }} />
+            </label>
         </div>
       </header>
       <Status a={a} />
+      {est && <CostDialog est={est.e} onCancel={() => setEst(null)} onConfirm={make} />}
 
       <div className="st-wrap">
         <div className="st-stage">
@@ -396,7 +486,7 @@ export function StudioView({ view, ep, rev, onSelect, onGo, onSaved, ask }: { vi
             <button onClick={() => zoom(scale + 0.1)} aria-label="Zoom in">+</button>
             <button onClick={fit}>Fit</button>
           </div>
-          <div className="st-scroll" ref={scroll} onPointerDown={pan}>
+          <div className="st-scroll" ref={scroll} onPointerDown={pan} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && isSeriesFile(f)) importFile(f); else if (f) a.setError("Drop a picture on a person or a place. A series file (.zip) can be dropped anywhere."); }}>
             <div style={{ width: size.w * scale, height: size.h * scale, position: "relative" }}>
               <div className={`st-canvas${wire ? " wiring" : ""}`} ref={canvas} style={{ width: size.w, height: size.h, transform: `scale(${scale})` }}>
                 <svg className="st-edges" width={size.w} height={size.h}>
@@ -534,7 +624,18 @@ export function StudioView({ view, ep, rev, onSelect, onGo, onSaved, ask }: { vi
                 <Edit label="Look" value={c.look} rows={3} onSave={(v) => setPerson(c.id, { look: v })} hint="Age, hair, clothes and one thing they always carry." />
                 <p className="muted small-line">In {list.filter((e) => e.cast.includes(c.id)).length} of {list.length} {unitWord}s.</p>
                 {(data?.looks[c.id] ?? []).some((x) => x.look_change || x.has) && (<><h4>What changes along the way</h4><ul className="st-gate">{(data?.looks[c.id] ?? []).filter((x) => x.look_change || x.has).map((x) => <li key={x.episode}><b>After {unitWord} {x.episode}</b><p>{[x.look_change && `Look: ${x.look_change}`, x.has && `Has: ${x.has}`].filter(Boolean).join(". ")}</p></li>)}</ul></>)}
-                <div className="st-row"><button className="ghost" onClick={() => onGo({ tab: "characters" })}>Pictures in Character Set</button><button className="ghost danger" onClick={() => removeBox(sel)}>Remove</button></div>
+                <h4>Character set</h4>
+                <div className="st-tiles">
+                  <Tile wide label="Sheet: front, back, face" src={shown(c.reference_image)} busy={!!a.busy} onFile={(f) => addPic("char", c.id, f)} />
+                  {(c.reference_set ?? []).map((v, i) => <Tile key={v.view} label={v.view} src={shown(v.image)} busy={!!a.busy} onFile={(f) => addPic("char", c.id, f, i + 1)} />)}
+                </div>
+                <div className="st-row">
+                  <button className={c.reference_image ? "ghost small" : "primary"} disabled={!!a.busy || !c.look.trim()} title={c.look.trim() ? "" : "Write the look first"} onClick={() => quote(anyEp, "refs", [`char-${c.id}`])}>{c.reference_image ? "Draw the sheet again" : "Draw the sheet"}</button>
+                  <button className="ghost small" disabled={!!a.busy || !c.look.trim()} onClick={() => planViews("char", c.id)}>{c.reference_set?.length ? "Plan the views again" : "Plan extra views"}</button>
+                  {!!c.reference_set?.length && <button className="ghost small" disabled={!!a.busy} onClick={() => quote(anyEp, "views", [`char-${c.id}`])}>Draw the extra views</button>}
+                </div>
+                <p className="muted small-line">Click a tile or drop a picture on it to use your own. Every prompt for {c.name || "this person"} attaches the sheet.</p>
+                <div className="st-row"><button className="ghost" onClick={() => onGo({ tab: "characters" })}>Open Character Set</button><button className="ghost danger" onClick={() => removeBox(sel)}>Remove</button></div>
               </>
             );
           })()}
@@ -548,7 +649,18 @@ export function StudioView({ view, ep, rev, onSelect, onGo, onSaved, ask }: { vi
                 <Edit label="What it looks like, empty" value={l.description} rows={4} onSave={(v) => setPlace(l.id, { description: v })} hint="No people and no signs you can read." />
                 <Edit label="Light" value={l.lighting} rows={2} onSave={(v) => setPlace(l.id, { lighting: v })} />
                 <p className="muted small-line">In {list.filter((e) => e.places.includes(l.id)).length} of {list.length} {unitWord}s.</p>
-                <div className="st-row"><button className="ghost" onClick={() => onGo({ tab: "locations" })}>Pictures in Location Set</button><button className="ghost danger" onClick={() => removeBox(sel)}>Remove</button></div>
+                <h4>Location set</h4>
+                <div className="st-tiles">
+                  <Tile wide label="The place, empty" src={shown(l.backplate)} busy={!!a.busy} onFile={(f) => addPic("place", l.id, f)} />
+                  {(l.reference_set ?? []).map((v, i) => <Tile key={v.view} label={v.view} src={shown(v.image)} busy={!!a.busy} onFile={(f) => addPic("place", l.id, f, i + 1)} />)}
+                </div>
+                <div className="st-row">
+                  <button className={l.backplate ? "ghost small" : "primary"} disabled={!!a.busy || !l.description.trim()} title={l.description.trim() ? "" : "Say what the place looks like first"} onClick={() => quote(anyEp, "refs", [`bg-${l.id}`])}>{l.backplate ? "Draw the place again" : "Draw the place"}</button>
+                  <button className="ghost small" disabled={!!a.busy || !l.description.trim()} onClick={() => planViews("place", l.id)}>{l.reference_set?.length ? "Plan the views again" : "Plan other sides"}</button>
+                  {!!l.reference_set?.length && <button className="ghost small" disabled={!!a.busy} onClick={() => quote(anyEp, "views", [`bg-${l.id}`])}>Draw the other sides</button>}
+                </div>
+                <p className="muted small-line">Click a tile or drop a picture on it to use your own. Every shot filmed here attaches the place.</p>
+                <div className="st-row"><button className="ghost" onClick={() => onGo({ tab: "locations" })}>Open Location Set</button><button className="ghost danger" onClick={() => removeBox(sel)}>Remove</button></div>
               </>
             );
           })()}
@@ -583,6 +695,35 @@ export function StudioView({ view, ep, rev, onSelect, onGo, onSaved, ask }: { vi
                 <button className="primary" disabled={!!a.busy || !e.steps.some((s) => RUN[s.id] && !s.done)} onClick={() => runAll(e)}>Write every missing step</button>
 
                 {gateOf(selEp).length > 0 && (<><h4>Before filming</h4>{gateOf(selEp).every((g) => g.verdict === "go") ? <p className="small-line st-allgo">Every shot is ready to film.</p> : gateList(selEp, gateOf(selEp).filter((g) => g.verdict !== "go"))}</>)}
+                {shots.length > 0 && (() => {
+                  const board = detail?.episode.n === selEp ? detail.episode.storyboard : [];
+                  const scenes = scenesOf(shots, places);
+                  const drawn = board.filter((b) => b.image).length;
+                  return (
+                    <>
+                      <h4>Scene set and storyboard <span className="muted">{scenes.length} scene{scenes.length === 1 ? "" : "s"}, {drawn} of {shots.length} frames</span></h4>
+                      {scenes.map((sc) => (
+                        <div className="st-scene" key={sc.scene}>
+                          <div className="st-scene-head">
+                            {sc.location?.backplate && <img src={shown(sc.location.backplate)} alt="" loading="lazy" />}
+                            <span><b>Scene {sc.scene}: {sc.location?.name ?? "No place chosen"}</b><small>{sc.end_sec - sc.start_sec} s · shots {sc.shots[0].shot}{sc.shots.length > 1 ? ` to ${sc.shots[sc.shots.length - 1].shot}` : ""}</small></span>
+                            {sc.location && <button className="ghost small" onClick={() => choose(`place:${sc.location!.id}`)}>Place</button>}
+                          </div>
+                          <div className="st-tiles frames">
+                            {sc.shots.map((sh) => <Tile key={sh.shot} label={`${sh.shot} · ${framingWord(sh.framing)}`} src={shown(board.find((b) => b.shot === sh.shot)?.image)} busy={!!a.busy} onFile={(f) => addFrame(selEp, sh.shot, f)} />)}
+                          </div>
+                        </div>
+                      ))}
+                      <div className="st-row">
+                        {board.length === 0
+                          ? <button className="primary" disabled={!!a.busy} onClick={() => { const st = e.steps.find((x) => x.id === "storyboard"); if (st) runStep(e.n, st); }}>Plan the storyboard</button>
+                          : <button className={drawn < shots.length ? "primary" : "ghost small"} disabled={!!a.busy} onClick={() => quote(selEp, "board")}>{drawn ? "Draw the missing frames" : "Draw the frames"}</button>}
+                        <button className="ghost small" onClick={() => onGo({ tab: "storyboard", ep: e.n })}>Open Storyboard</button>
+                      </div>
+                      <p className="muted small-line">Click a frame or drop a picture on it to use your own.</p>
+                    </>
+                  );
+                })()}
                 <h4>Shots <span className="muted">{shots.length}</span></h4>
                 {fixed && <p className="muted small-line">This {unitWord} has pictures or clips, so its shots keep their order. You can still change what is in each one.</p>}
                 <div className="st-shots">
@@ -639,8 +780,64 @@ export function StudioView({ view, ep, rev, onSelect, onGo, onSaved, ask }: { vi
               </ul>
             </>
           )}
-          {sel === "film" && (<><h3>Film the shots</h3><p className="muted">Send each prompt to a video site, or download everything and film by hand. The finished clips come back here.</p><button className="primary" onClick={() => onGo({ tab: "film" })}>Open Film the shots</button><button className="ghost" onClick={() => onGo({ tab: "platforms" })}>Video platforms</button></>)}
-          {sel === "video" && (<><h3>LahLah Video</h3><p className="muted">{video?.installed ? "LahLah Video joins the clips, adds sound and captions, and exports the episode." : "LahLah Video is not on this computer yet. Install it to edit and publish."}</p><button className="primary" onClick={() => onGo({ tab: "post" })}>Open Edit and publish</button>{video && !video.installed && <button className="ghost" onClick={() => api.openSite("lahlah-video").catch(() => undefined)}>Download LahLah Video</button>}</>)}
+          {sel === "film" && (() => {
+            const withPrompts = list.filter((e) => (e.steps.find((x) => x.id === "prompts")?.have ?? 0) > 0);
+            const cur = withPrompts.find((e) => e.n === filmEp) ?? withPrompts[0];
+            const step = cur?.steps.find((x) => x.id === "film");
+            const sites = providers.filter((p) => p.kind === "video");
+            const site = sites.find((p) => p.id === series.providers.video);
+            const g = cur ? gateCount(gateOf(cur.n)) : { go: 0, fix: 0, route: 0 };
+            return (
+              <>
+                <h3>Film the shots</h3>
+                <p className="muted">Each prompt becomes one clip. You see what a run makes and costs first, and nothing is made until you say yes.</p>
+                {!cur && <p className="small-line">No {unitWord} has prompts yet. Click {unit === "Episode" ? "an episode" : "a video"} and write every missing step.</p>}
+                {cur && (
+                  <>
+                    <Pick label={unit} value={String(cur.n)} options={withPrompts.map((e): [string, string] => [String(e.n), `${e.n}. ${e.title}`])} onSave={(v) => setFilmEp(Number(v))} />
+                    <Pick label="Video platform" value={series.providers.video} options={sites.map((p): [string, string] => [p.id, `${p.label}${p.available ? "" : " (not connected)"}`])} onSave={(v) => saveSeries({ ...series, providers: { ...series.providers, video: v } }, "Saving")} />
+                    {site && <p className="muted small-line">{site.paid ? "Paid: it needs “Allow paid generation” in Settings. " : "Free practice clips. "}{site.status === "unverified" ? "This connection has not been run on a real job yet. " : ""}{site.note}</p>}
+                    <p className="small-line"><b>{step?.have ?? 0}</b> of <b>{step?.of ?? 0}</b> clips made.{g.fix + g.route > 0 && <> <button className="linkish" onClick={() => choose("gate")}>{g.fix + g.route} shot{g.fix + g.route === 1 ? "" : "s"} to look at first</button>.</>}</p>
+                    <div className="st-row">
+                      <button className="primary" disabled={!!a.busy || (step?.have ?? 0) >= (step?.of ?? 0)} onClick={() => quote(cur.n, "shots")}>Film {unitWord} {cur.n}</button>
+                      <button className="ghost" onClick={() => onGo({ tab: "platforms" })}>Connect a platform</button>
+                    </div>
+                    <h4>Or film by hand, with no credits</h4>
+                    <div className="st-row">
+                      <ToolPick value={tool} onChange={setTool} />
+                      <button className="ghost small" disabled={!!a.busy} onClick={() => a.run("Packing the prompts and pictures", async () => savedAs((await api.toolZip(id, [cur.n], tool)).file))}>Download the film pack</button>
+                    </div>
+                    <p className="muted small-line">The pack holds this {unitWord}'s prompts and the pictures to attach. Bring the clips back in Film the shots.</p>
+                  </>
+                )}
+                <div className="st-row">
+                  <button className="ghost small" disabled={!!a.busy} onClick={() => a.run("Packing everything", async () => savedAs((await api.everythingZip(id)).file))}>Download everything</button>
+                  <button className="ghost small" onClick={() => onGo({ tab: "film", ...(cur && { ep: cur.n }) })}>Open Film the shots</button>
+                </div>
+              </>
+            );
+          })()}
+          {sel === "video" && (() => {
+            const ready = list.filter((e) => e.steps.find((x) => x.id === "shots")?.done).map((e) => e.n);
+            const one = ready.includes(ep) ? ep : ready[0];
+            return (
+              <>
+                <h3>LahLah Video</h3>
+                <p className="muted">{video?.installed ? "LahLah Video joins the clips, adds sound and captions, and exports the finished video. Every shot gets a clip on its timeline: a still where nothing was filmed." : "LahLah Video is not on this computer yet. Install it to edit and publish."}</p>
+                {video?.installed && !video.running && <p className="small-line">Open LahLah Video first, then send.</p>}
+                {!ready.length && <p className="small-line">Write a shot list first.</p>}
+                <div className="st-row">
+                  {one !== undefined && <button className="primary" disabled={!!a.busy || !video?.installed} onClick={() => sendToVideo([one])}>Send {unitWord} {one}</button>}
+                  {ready.length > 1 && <button className="ghost" disabled={!!a.busy || !video?.installed} onClick={() => sendToVideo(ready)}>Send all {ready.length} as one project</button>}
+                </div>
+                <div className="st-row">
+                  {video && !video.installed && <button className="ghost" onClick={() => api.openSite("lahlah-video").catch(() => undefined)}>Get LahLah Video</button>}
+                  <button className="ghost small" onClick={() => onGo({ tab: "post" })}>Open Edit and publish</button>
+                </div>
+                <p className="muted small-line">If LahLah Video already has a project open, you are asked before it is replaced.</p>
+              </>
+            );
+          })()}
           {sel === "publish" && (<><h3>Publish</h3><p className="muted">Publishing is done from LahLah Video's share menu. Switch on the AI label on each platform.</p></>)}
         </aside>
       </div>

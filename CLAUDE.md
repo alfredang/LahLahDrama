@@ -34,6 +34,7 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
   - `providers/types.ts` the two interfaces. `providers/registry.ts` the list. One file per provider under `writing/` and `media/`.
   - `autopilot.ts` storyline to finished series, resumable, state in `<series>/autopilot.json`. `agent.ts` the Claude/Codex panel, with one-step undo. `studio.ts` bible, reference sets, storyboard, prompt polish.
 - `src-tauri/` desktop shell: runs the bun-compiled server on a free port. Series live in `~/LahLah Drama`.
+- `ios/` iPhone and iPad app (SwiftUI, XcodeGen, iOS 17+, bundle id `com.tertiaryinfotech.lahlahdrama`). `shared/phone.ts` is the whole app logic: `screen(project, route)` says what to draw, `act()` and `setField()` what a tap or edit changes. `scripts/phone-core.ts` bundles it into `ios/LahLahDrama/Story/core.js` (run in JavaScriptCore) with The Last Cup and its pictures; `xcodegen generate` runs it. Swift only draws rows and keeps one JSON file per series in Documents.
 - `src/` React app. `App.tsx` shell, the three numbered stages (`STAGES`) and hash routing. `tool.ts` the chosen film tool. `AgentPanel.tsx`, `Autopilot.tsx`. `views/` Bible, Season, Sets (Character Set and Location Set), Episode (outline, script, shots, results, edit list), Storyboard, Prompts + PromptCard, Check, ExportFlow (`film` = Production, `post` = Post-Production), Settings. `ui.tsx` Grid, Checks, Field. `views/FlowView.tsx` the story map (default page), `views/PlatformsView.tsx` the video sites, `GenrePick.tsx`.
 - `workspace/` the user's series. Git-ignored. Both sample series are re-created at start whenever they are missing.
 
@@ -90,6 +91,21 @@ Tests use a throwaway folder (`LAHLAH_DRAMA_HOME`). They never call a paid provi
 - Fields in the side panel save on blur and set `editing.dirty` while typing.
 - `.studio` is the app shell's own class. The page uses `.stpage` and `st-` names.
 - Checked in a headless browser with real pointer drags (move, connect, disconnect, rename, add, reorder, remove, write steps with the practice writer, edit a shot). 132 tests pass. Not tried: the Tauri window, touch screens, a series of 100 episodes.
+
+## State on 1 Jan 2027 (v0.6.0): the Studio does the whole job
+
+- The side panel now builds the character set and location set (tiles, draw, plan views, add your own), shows the scene set (`scenesOf`) with one storyboard frame per shot, films an episode (platform pick, then the same `estimate()` and token as everywhere else: the Studio has its own `quote`/`make`, never a direct generate), and sends to LahLah Video (asks before replacing).
+- A picture file dropped on a person or place box becomes its main picture; on a tile or frame, that view or shot. A `.zip` or `.json` dropped on the canvas is imported.
+- `server/seriesFile.ts`: `exportSeries` writes `<title>.lahlahdrama.zip` (manifest `lahlah-drama-series/1`, then `series/<every file>`; no dot folders, no `autopilot.json`, no `export/`). `importSeries` always makes a new id, keeps only known file types, refuses paths that climb out, and removes the folder if the series cannot be read. It also reads the phone file (`lahlah-drama-phone/1`): pictures are cleared and prompts are built again. Routes: `POST /api/series/:id/export`, `POST /api/import` (raw body, 1 GB cap). `unzip()` there reads stored and deflated entries only.
+- Checked in a headless browser on a throwaway folder: add a picture by click and by drop (person, place, frame), film 7 practice clips through the cost dialog, a paid platform with paid generation off leaves the confirm button disabled, export then import gave a second series with its pictures and clips, and the LahLah Video send against a stand-in server asked before replacing and posted one hand-off after the yes. 140 tests pass. Not tried: drawing with a real image model from the Studio, a real video platform, the real LahLah Video app, a series over 1 GB.
+
+## State on 1 Jan 2027: the iPhone and iPad app (1.0, build 1)
+
+- Plans, writes, checks and hands out prompts. No AI writer, no pictures drawn, no filming, no LahLah Video hand-off, no keys: the drafts are the practice writer's.
+- Tested: `tests/phone.test.ts`; XCTest unit tests and three UI tests on an iPhone and an iPad simulator.
+- Not on the App Store. No Android app. The desktop app imports a phone series file (`lahlah-drama-phone/1`), words only; the phone cannot open a desktop export.
+- A folder named `Resources` at the top of an iOS app bundle breaks code signing ("code object is not signed at all"); the folder is `Story`.
+- A UI test must not read `UIPasteboard`: iOS shows an "allow paste" prompt and the run hangs.
 
 ## Releases
 

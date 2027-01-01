@@ -133,6 +133,15 @@ export const api = {
   toolZip: (id: string, episodes: number[], tool: FilmTool) => call<{ file: string; clips: number; notes: string[] }>("POST", `/api/series/${id}/muse`, { episodes, tool }),
   everythingZip: (id: string) => call<{ file: string; files: number; bytes: number; notes: string[] }>("POST", `/api/series/${id}/assets`, {}),
   openInVideo: (id: string, episodes: number[], replace: boolean) => call<{ opened: boolean; replaces?: string; title: string; notes: string[] }>("POST", `/api/series/${id}/video`, { episodes, replace }),
+  /** The whole series as one file in Downloads. */
+  exportSeries: (id: string) => call<{ file: string; files: number; bytes: number }>("POST", `/api/series/${id}/export`, {}),
+  /** A file from Export series, or a series file shared from the phone app. It becomes a new series. */
+  importSeries: async (f: File) => {
+    const res = await fetch("/api/import", { method: "POST", headers: { "content-type": "application/octet-stream" }, body: f });
+    const json = (await res.json().catch(() => ({ error: `The server answered ${res.status}.` }))) as { id: string; title: string; episodes: number; files: number; left_out: number; from: "computer" | "phone"; error?: string };
+    if (!res.ok || json.error) throw new Error(json.error ?? `The server answered ${res.status}.`);
+    return json;
+  },
   undoAgent: (id: string) => call<{ restored: number }>("POST", `/api/series/${id}/agent/undo`, {}),
   estimate: (id: string, n: number, scope: string, only?: string[]) => call<BatchEstimate>("POST", `${ep(id, n)}/estimate`, { scope, only }),
   download: (id: string, rel: string, name: string) => `${api.file(id, rel)}?download=${encodeURIComponent(name)}`,

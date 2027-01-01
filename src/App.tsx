@@ -240,7 +240,7 @@ export function App() {
           )}
           <Status a={a} />
 
-          {nav.tab === "flow" && <StudioView key={`studio-${id}`} view={view} ep={nav.ep} rev={rev} onSelect={(n) => go({ ep: n })} onSaved={saved} ask={setAsking} onGo={(to) => go({ tab: to.tab as Tab, ...(to.ep && { ep: to.ep }), ...(to.sub && { sub: to.sub }) })} />}
+          {nav.tab === "flow" && <StudioView key={`studio-${id}`} view={view} ep={nav.ep} rev={rev} providers={state.providers} onImported={async (to) => { await loadState(); go({ id: to, tab: "flow", ep: 1 }); }} onSelect={(n) => go({ ep: n })} onSaved={saved} ask={setAsking} onGo={(to) => go({ tab: to.tab as Tab, ...(to.ep && { ep: to.ep }), ...(to.sub && { sub: to.sub }) })} />}
           {nav.tab === "platforms" && <PlatformsView key={`platforms-${id}`} state={state} view={view} onSaved={saved} onState={loadState} onGo={(tab) => go({ tab })} />}
           {nav.tab === "episodes" && nav.sub === "season" && <SeasonView key={`${id}-${rev}`} view={view} onSaved={saved} onOpen={(n) => go({ tab: "scripts", ep: n })} />}
           {nav.tab === "episodes" && nav.sub === "bible" && (

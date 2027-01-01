@@ -32,6 +32,7 @@ import { ffmpegAvailable } from "./providers/media/mock";
 import { providerInfos } from "./providers/registry";
 import { run, toolVersion } from "./run";
 import { SAMPLE_ID, newSeries, seedSample } from "./sample";
+import { exportSeries, importSeries } from "./seriesFile";
 import * as W from "./workspace";
 
 class HttpError extends Error {
@@ -69,6 +70,17 @@ async function clipBody(req: IncomingMessage): Promise<{ ext: string; data: Buff
   if (data.subarray(4, 8).toString("latin1") === "ftyp") return { ext: data.subarray(8, 10).toString("latin1") === "qt" ? "mov" : "mp4", data };
   if (data.subarray(0, 4).toString("hex") === "1a45dfa3") return { ext: "webm", data };
   throw new HttpError(400, "That file is not an MP4, MOV or WebM video.");
+}
+/** A series file: a ZIP from Export series, or the JSON the phone app shares. */
+async function fileBody(req: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > 1_000_000_000) throw new HttpError(413, "That file is larger than 1 GB. Copy the series folder instead.");
+    chunks.push(c as Buffer);
+  }
+  return Buffer.concat(chunks);
 }
 /** The raw bytes of an added picture. The file's own first bytes say what it is, never its name. */
 const MAX_PICTURE = 25_000_000;
@@ -220,6 +232,14 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
       return json({ id: Auto.startNew(q) }), true;
     }
 
+    if (a === "import" && !id && method === "POST") {
+      const data = await fileBody(req);
+      try {
+        return json(importSeries(data)), true;
+      } catch (e) {
+        throw new HttpError(400, redact((e as Error).message));
+      }
+    }
     if (a === "series" && !id && method === "POST") {
       const q = await body(req);
       const title = String(q.title ?? "").trim();
@@ -273,6 +293,11 @@ export async function handle(req: IncomingMessage, res: ServerResponse, url: URL
     if (b === "muse" && !c && method === "POST") {
       const q = await body(req);
       const r = filmPack(id, chosen(q.episodes, id), toolInfo(q.tool).id);
+      await showInFinder(r.file);
+      return json(r), true;
+    }
+    if (b === "export" && !c && method === "POST") {
+      const r = exportSeries(id);
       await showInFinder(r.file);
       return json(r), true;
     }

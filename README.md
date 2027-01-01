@@ -27,7 +27,7 @@ It opens with two sample series:
 
 **Updates:** from version 0.3.0, LahLah Drama updates itself. A new version is put in place when you quit, or straight away with **Restart to update**. Your version is beside the name at the top and in **Settings**. Older versions do not have this, so install the newest one once from the links above.
 
-There is no iPhone, iPad or Android version. The app runs on a Mac or Windows PC, beside the writing tools it uses.
+**iPhone and iPad:** a companion app is in `ios/` (build it with Xcode; it is not on the App Store yet). On it you plan and write a series, check it against the course rules, and copy each prompt into a video tool. It has no AI writer, draws no pictures and films nothing: those stay in the Mac and Windows app. To move a series to the computer, share it as a file from the phone and use **Import series** in the Studio; the words come across, not pictures. There is no Android version.
 
 The installers are not signed yet, so your computer asks once:
 
@@ -57,6 +57,13 @@ Every part of the series is a box: the story, each person, each place, each epis
 | Write a step | Click an episode, then **Write** beside Outline, Script, Shots, Storyboard or Prompts, or **Write every missing step** |
 | Edit a shot | Click an episode and open the shot in the list: how close, who, where, what happens, seconds |
 | Zoom | −, + and **Fit**, or hold Ctrl (⌘ on a Mac) and scroll |
+| Build a character set | Click a person. **Draw the sheet**, **Plan extra views**, or click a tile to use your own picture. You can also drop a picture on the person's box |
+| Build a location set | The same on a place: **Draw the place**, **Plan other sides**, or drop a picture on its box |
+| See the scene set and storyboard | Click an episode. Its shots are grouped into scenes by place, one frame per shot. **Draw the missing frames**, or drop your own picture on a frame |
+| Film an episode | Click **Film the shots** on the canvas. Pick the episode and the video platform, then **Film**. You see what the run makes and costs before anything is made. Or download the film pack and film by hand |
+| Edit in LahLah Video | Click **LahLah Video** on the canvas, then **Send**. If it already has a project open, you are asked before it is replaced |
+| Keep a copy, or move the series to another computer | **Export series** saves one file, `<title>.lahlahdrama.zip`, in Downloads: words, pictures, clips and your layout |
+| Open a series file | **Import series**, or drop the file on the canvas. It always becomes a new series, so nothing you have is overwritten. A series file from the iPhone and iPad app opens too, words only |
 
 The writer is told who and where you planned for each episode.
 
@@ -147,6 +154,18 @@ npm run desktop:build
 ```
 
 The app is written to `src-tauri/target/release/bundle/macos/LahLah Drama.app`. Drag it to Applications. It keeps your series in `~/LahLah Drama`, and it picks Claude Code or Codex as the writer when it finds them. It is not notarised, so it is for the Mac it was built on.
+
+## Build the iPhone and iPad app yourself
+
+You need Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen), Node and Bun.
+
+```bash
+npm install
+cd ios && xcodegen generate     # also builds the story rules and the sample into ios/LahLahDrama/Story
+open LahLahDrama.xcodeproj      # pick your iPhone or iPad and press Run
+```
+
+The app runs the same rules, drafts and prompts as the desktop app: `shared/phone.ts` is bundled into one script and run on the device.
 
 ## Run it in the browser
 
